@@ -1,4 +1,5 @@
 import type { AppState, Decision } from './appState.ts';
+import { schemeOfKey } from './appLinks.ts';
 
 /**
  * Site permissions: what is granted silently, what asks the user (per profile, per site, remembered)
@@ -56,14 +57,19 @@ const WHAT: Record<string, string> = {
   'window-management': 'manage windows on all your displays',
 };
 
-/** The permission sheet's message, e.g. `meet.google.com wants to use your camera and microphone`. */
-export function describeRequest(origin: string, keys: string[]): string {
+/**
+ * The permission sheet's message, e.g. `meet.google.com wants to use your camera and microphone` or, for an app
+ * link, `makerworld.com wants to open Bambu Studio` (`appName` names the app macOS opens for a scheme).
+ */
+export function describeRequest(origin: string, keys: string[], appName: (scheme: string) => string = (s) => `${s}: links`): string {
   let host = origin;
   try { host = new URL(origin).host || origin; } catch { /* keep the origin as given */ }
   const devices = [keys.includes('media:video') && 'camera', keys.includes('media:audio') && 'microphone'].filter(Boolean);
   const wants = devices.length > 0 ? [`use your ${devices.join(' and ')}`] : [];
   for (const k of keys) {
-    if (!k.startsWith('media:')) wants.push(WHAT[k] ?? `use ${k}`);
+    const scheme = schemeOfKey(k);
+    if (scheme !== null) wants.push(`open ${appName(scheme).replace(/\.app$/i, '') || 'another app'}`); // macOS says `BambuStudio.app`
+    else if (!k.startsWith('media:')) wants.push(WHAT[k] ?? `use ${k}`);
   }
   return `${host} wants to ${wants.join(' and ')}`;
 }

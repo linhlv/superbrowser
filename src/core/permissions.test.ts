@@ -93,6 +93,15 @@ test('describeRequest: the other asked permissions', () => {
   assert.equal(describeRequest('https://slides.test', ['window-management']), 'slides.test wants to manage windows on all your displays');
 });
 
+test('describeRequest: an app link names the app, or the scheme when the app is unknown', () => {
+  const names: Record<string, string> = { bambustudioopen: 'BambuStudio.app' };
+  const name = (s: string) => names[s] ?? '';
+  assert.deepEqual(
+    [describeRequest('https://makerworld.com', ['openExternal:bambustudioopen'], name), describeRequest('https://a.test', ['openExternal:x'], name), describeRequest('https://zoom.us', ['openExternal:zoommtg'])],
+    ['makerworld.com wants to open BambuStudio', 'a.test wants to open another app', 'zoom.us wants to open zoommtg: links'],
+  );
+});
+
 test('describeRequest: keeps a non-default port', () => {
   assert.equal(describeRequest('http://localhost:3000', ['notifications']), 'localhost:3000 wants to show notifications');
 });

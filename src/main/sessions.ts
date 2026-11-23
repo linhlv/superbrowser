@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { app, dialog, session, webContents, type BrowserWindow, type Session, type WebContents, type WebPreferences } from 'electron';
+import { app, dialog, session, shell, webContents, type BrowserWindow, type Session, type WebContents, type WebPreferences } from 'electron';
+import { appLinkKey, appLinkPolicy, appLinkScheme } from '../core/appLinks.ts';
 import type { AppState, Decision } from '../core/appState.ts';
 import { acceptLanguages, parseAcceptCh, platformVersion, withClientHints, type HintValues } from '../core/clientHints.ts';
 import { chromeMajor, userAgent } from '../core/identity.ts';
@@ -111,6 +112,12 @@ export function pageWebPreferences(dir: string): WebPreferences {
 /** Never granted silently: see `policyFor`. Asked permissions show one sheet at a time on the main window. */
 function installPermissionHandlers(s: Session, dir: string): void {
   s.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission === 'openExternal') {
+      // A page (or a frame of it) navigated to an app link; granting lets Chromium hand it to macOS.
+      const url = 'externalURL' in details ? details.externalURL ?? '' : '';
+      void mayOpenApp(wc, dir, details.requestingUrl, url).then(callback, () => callback(false));
+      return;
+    }
     const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : undefined;
     const keys = permissionKeys(permission, mediaTypes);
     const policy = policyFor(permission);
@@ -139,6 +146,40 @@ function installPermissionHandlers(s: Session, dir: string): void {
     context?.log('screen sharing needs the macOS system picker (macOS 15 or later); refused');
     callback(null);
   }, { useSystemPicker: true });
+}
+
+/**
+ * A page's `window.open`, target=_blank link or ⌘-click to an app link (`windowOpenTarget` kind `app`):
+ * opens the app the same way as when the page navigates to it.
+ */
+export function openAppLink(wc: WebContents, dir: string, url: string): void {
+  void mayOpenApp(wc, dir, wc.getURL(), url).then((ok) => {
+    if (ok) return shell.openExternal(url, { activate: true });
+  }).catch((e: unknown) => context?.log(`could not open ${url.slice(0, 200)}: ${e instanceof Error ? e.message : String(e)}`));
+}
+
+/**
+ * Whether page `wc` (showing `requestingUrl`) of profile `dir` may hand `url` to the app macOS registered for its
+ * scheme. As in Chrome: `mailto:` opens at once, denied schemes and schemes no app handles never open, and anything
+ * else asks per site and scheme (a remembered Allow is saved, like other permissions).
+ */
+async function mayOpenApp(wc: WebContents, dir: string, requestingUrl: string, url: string): Promise<boolean> {
+  const scheme = appLinkScheme(url);
+  const policy = appLinkPolicy(url);
+  const what = `${scheme ?? 'a non-app'}: link from ${requestingUrl.slice(0, 200) || 'a page'} in profile ${dir}`;
+  if (scheme === null || policy === 'deny') {
+    context?.log(`refused to open ${what}`);
+    return false;
+  }
+  if (app.getApplicationNameForProtocol(url) === '') {
+    context?.log(`no app opens ${what}`);
+    return false;
+  }
+  if (policy === 'allow') return true;
+  const origin = siteOrigin(requestingUrl);
+  if (origin === null) return false; // file:, about:, data:… pages are never asked
+  const d = await prompts.request({ dir, origin, keys: [appLinkKey(scheme)], source: wc.id, navigation: navigationOf(wc) });
+  return d === 'allow';
 }
 
 /** The tab's current page-load count; starts counting on the tab's first request. */
@@ -171,7 +212,7 @@ async function showPermissionSheet(p: PermissionPrompt): Promise<Decision> {
   const detail = context.shownProfile() === p.dir ? name : `Profile: ${name}`;
   const { response, checkboxChecked } = await dialog.showMessageBox(win, {
     type: 'question',
-    message: describeRequest(p.origin, p.keys),
+    message: describeRequest(p.origin, p.keys, (scheme) => app.getApplicationNameForProtocol(`${scheme}://`)),
     detail,
     buttons: ['Allow', 'Block'],
     defaultId: 1, // Return blocks: a keystroke meant for the page must not grant camera or location

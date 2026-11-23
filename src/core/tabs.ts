@@ -1,3 +1,4 @@
+import { appLinkScheme } from './appLinks.ts';
 import type { SavedTabs } from './appState.ts';
 
 export type TabRecord = { id: number; url: string; title: string };
@@ -124,17 +125,19 @@ export function popupTitle(url: string, pageTitle: string, profileName: string):
 }
 
 export type OpenDisposition = 'default' | 'foreground-tab' | 'background-tab' | 'new-window' | 'other';
-export type OpenTarget = { kind: 'tab'; activate: boolean } | { kind: 'popup' } | { kind: 'deny' };
+export type OpenTarget = { kind: 'tab'; activate: boolean } | { kind: 'popup' } | { kind: 'app' } | { kind: 'deny' };
 
 /**
  * Where a page's `window.open` / target=_blank / ⌘-click goes. Links become tabs next to their opener
  * (⌘-click: in the background). `window.open` with features, a blank window its opener will fill in, and a
  * blob: URL (the page's own data, e.g. a PDF invoice; it must load from the page, since the page may revoke it
- * right after) become popups. Popups keep `window.opener`. Only http(s), blob: and about:blank may open.
+ * right after) become popups. Popups keep `window.opener`. Only http(s), blob: and about:blank open in the browser;
+ * an app link (`zoommtg:`, `mailto:`…) goes to its app, as when the page itself navigates to it (see `appLinks.ts`).
  */
 export function windowOpenTarget(d: { url: string; disposition: OpenDisposition; features: string }): OpenTarget {
   const blank = d.url === '' || d.url === 'about:blank';
   const blob = /^blob:/i.test(d.url);
+  if (appLinkScheme(d.url) !== null) return { kind: 'app' };
   if (!blank && !blob && !/^https?:\/\//i.test(d.url)) return { kind: 'deny' };
   if (blank || blob || (d.disposition === 'new-window' && d.features.trim() !== '')) return { kind: 'popup' };
   return { kind: 'tab', activate: d.disposition !== 'background-tab' };

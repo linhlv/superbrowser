@@ -4,6 +4,7 @@ import {
 import { toNavigableUrl } from '../core/address.ts';
 import { contextMenuSpec, type MenuItemSpec } from '../core/contextMenu.ts';
 import { isOpenableLink, popupTitle, popupWindowOptions, windowOpenTarget } from '../core/tabs.ts';
+import { openAppLink } from './sessions.ts';
 
 /** What a page (a tab's or a popup's) needs from the app. */
 export type PageHost = {
@@ -34,6 +35,7 @@ export function wirePage(wc: WebContents, dir: string, tabId: number | null, men
     const target = windowOpenTarget(details);
     if (target.kind === 'popup') return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions(dir) };
     if (target.kind === 'tab') host.openTab(dir, details.url, { afterId: tabId, activate: target.activate });
+    else if (target.kind === 'app') openAppLink(wc, dir, details.url);
     else host.log(`blocked a page from opening ${details.url.slice(0, 200)}`);
     return { action: 'deny' };
   });

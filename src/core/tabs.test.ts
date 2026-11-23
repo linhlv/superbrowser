@@ -192,11 +192,17 @@ test('windowOpenTarget: a blank window is a popup (its opener fills it in)', () 
 });
 
 test('windowOpenTarget: only web pages open', () => {
-  for (const url of ['file:///etc/passwd', 'chrome://settings', 'javascript:alert(1)', 'data:text/html,hi', 'mailto:a@b.c', 'not a url']) {
+  for (const url of ['file:///etc/passwd', 'chrome://settings', 'javascript:alert(1)', 'data:text/html,hi', 'not a url']) {
     assert.deepEqual(open('foreground-tab', '', url), { kind: 'deny' }, url);
     assert.deepEqual(open('new-window', 'width=10', url), { kind: 'deny' }, url);
   }
   assert.deepEqual(open('foreground-tab', '', 'http://localhost:3000/'), { kind: 'tab', activate: true });
+});
+
+test('windowOpenTarget: an app link goes to its app, however it is opened', () => {
+  for (const url of ['bambustudioopen://open?file=x', 'mailto:a@b.c', 'zoommtg://zoom.us/join']) {
+    assert.deepEqual([open('foreground-tab', '', url), open('new-window', 'width=10', url)], [{ kind: 'app' }, { kind: 'app' }], url);
+  }
 });
 
 test('windowOpenTarget: a blob: URL from the page opens as a popup (loaded by the page, so a revoked URL still works)', () => {
