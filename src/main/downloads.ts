@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { shell, type DownloadItem } from 'electron';
-import { recordDownload, uniqueDownloadPath } from '../core/downloads.ts';
+import { recordDownload, removeDownload, uniqueDownloadPath } from '../core/downloads.ts';
 import type { DownloadState } from '../shared/types.ts';
 
 export type DownloadsContext = {
@@ -64,6 +64,17 @@ export class Downloads {
     }
     if (existsSync(d.path)) shell.showItemInFolder(d.path);
     else void shell.openPath(path.dirname(d.path)); // cancelled or not written yet: the folder it would be in
+  }
+
+  /** Takes a finished download off the list (its file stays); running and unknown ids are ignored. */
+  remove(id: string): void {
+    const next = removeDownload(this.list, id);
+    if (next === this.list) {
+      this.ctx.log(`ignored removal of download ${id.slice(0, 64)} (unknown or still running)`);
+      return;
+    }
+    this.list = next;
+    this.push();
   }
 
   private record(d: DownloadState, now: boolean): void {

@@ -30,7 +30,7 @@ import { Library } from './library.ts';
 import { buildAddProfileMenu, buildLibraryMenu, buildMenu, buildPinMenu, buildTabMenu, type MenuContext } from './menu.ts';
 import { isPopupWindow } from './pages.ts';
 import { ProfileManager } from './profileManager.ts';
-import { configureSessions, revealDownload } from './sessions.ts';
+import { configureSessions, removeListedDownload, revealDownload } from './sessions.ts';
 import { TabManager } from './tabManager.ts';
 
 app.userAgentFallback = userAgent(chromeMajor(process.versions.chrome));
@@ -656,6 +656,7 @@ function start(): void {
         case 'reload': tabs.reload(); break;
         case 'toggleSidebar': setSidebarVisible(!state.sidebarVisible); break;
         case 'revealDownload': revealDownload(cmd.id); break;
+        case 'removeDownload': removeListedDownload(cmd.id); break;
         case 'find': findBar.find(cmd.text, cmd.forward); break;
         case 'findClose': findBar.close(true); break;
         case 'suggest': // from the toolbar view, whose address field shows the suggestions

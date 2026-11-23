@@ -166,15 +166,27 @@ function renderTabs(s: UiState): void {
   }
 }
 
-// Download rows are kept by id too; newest first. A click shows the file in Finder.
+// Download rows are kept by id too; newest first. A click shows the file in Finder; a finished one's × (or Delete
+// on the focused row) takes it off the list and leaves the file where it is.
 const downloadsSection = byId('downloads');
 const downloadList = byId('dllist');
 const downloadRows = new Map<string, HTMLElement>();
 
 function createDownloadRow(id: string): HTMLElement {
   const row = el('div', 'dl');
-  row.append(el('div', 'f'), el('progress', ''), el('div', 's'));
+  const remove = el('button', 'x');
+  remove.append(icon('close'));
+  remove.title = 'Remove from List';
+  remove.setAttribute('aria-label', 'Remove from list');
+  remove.tabIndex = -1; // one Tab stop per row: Delete on the focused row does the same
+  const head = el('div', 'h');
+  head.append(el('div', 'f'), remove);
+  row.append(head, el('progress', ''), el('div', 's'));
   row.addEventListener('click', () => sb.send({ type: 'revealDownload', id }));
+  remove.addEventListener('click', (e) => { e.stopPropagation(); sb.send({ type: 'removeDownload', id }); });
+  row.addEventListener('keydown', (e) => {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !remove.hidden) { e.preventDefault(); sb.send({ type: 'removeDownload', id }); }
+  });
   activatable(row);
   downloadRows.set(id, row);
   return row;
@@ -189,6 +201,7 @@ function updateDownloadRow(row: HTMLElement, d: DownloadState): void {
   row.title = d.state === 'completed' ? 'Show in Finder' : d.filename;
   const bar = row.querySelector('progress')!;
   bar.hidden = d.state !== 'progressing';
+  row.querySelector<HTMLElement>('.x')!.hidden = d.state === 'progressing'; // a running download is cancelled from the page, not here
   if (d.total > 0) { bar.max = d.total; bar.value = d.received; } else bar.removeAttribute('value'); // size unknown: indeterminate
   row.querySelector('.s')!.textContent = downloadStatus(d);
 }

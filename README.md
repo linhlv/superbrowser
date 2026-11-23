@@ -99,7 +99,7 @@ A page that warns about unsaved changes asks "Leave site?" before its tab or pop
 
 Popup windows (for example "Sign in with Google") show the address's host and the profile in their title, such as `accounts.google.com — Sign in (Work)`. A page can't change that part, so check the host before you paste a password into a popup.
 
-The sidebar's Downloads list shows only the shown profile's downloads, so other profiles' file names don't appear on a shared screen.
+The sidebar's Downloads list shows only the shown profile's downloads, so other profiles' file names don't appear on a shared screen. A finished download's × (or Delete on its focused row) takes it off the list; the file stays in `~/Downloads`.
 
 Sites ask before using the camera, microphone, screen sharing, notifications, location or the clipboard. The answer is per profile and per site. Allow with "Remember for this site" is saved. Block lasts until you quit.
 
@@ -191,7 +191,7 @@ Walk this list on the installed app after a change that affects it.
     - Selected text: Copy, Search Google for "…".
     - A text field: Cut, Copy, Paste, Select All.
     - Inspect opens DevTools at the element.
-37. Download a PDF twice. Both appear in the sidebar's Downloads list, and `~/Downloads` has `x.pdf` and `x (1).pdf`. A "Downloaded x.pdf" notification appears. Clicking a row shows the file in Finder. ⌃2 shows another profile: its Downloads list doesn't show `x.pdf`.
+37. Download a PDF twice. Both appear in the sidebar's Downloads list, and `~/Downloads` has `x.pdf` and `x (1).pdf`. A "Downloaded x.pdf" notification appears. Clicking a row shows the file in Finder. While a download runs its row has no ×; once done, hovering shows one, and clicking it removes the row (the file stays in `~/Downloads`). ⌃2 shows another profile: its Downloads list doesn't show `x.pdf`.
 38. YouTube full screen: the video fills the window (the toolbar strip is hidden too) and the window goes full screen. Clicking the video's top controls doesn't drag the window. Esc restores the toolbar, sidebar and bar. If the window was already full screen before, it stays full screen. ⌃2 during a full-screen video ends it.
 
 **Bookmarks and history**

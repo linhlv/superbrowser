@@ -49,6 +49,7 @@ test('parseUiCommand: accepts every well-formed command and keeps only its field
     { type: 'reload' },
     { type: 'toggleSidebar' },
     { type: 'revealDownload', id: 'd1' },
+    { type: 'removeDownload', id: 'd1' },
     { type: 'find', text: 'needle', forward: true },
     { type: 'find', text: '', forward: false },
     { type: 'findClose' },
@@ -114,9 +115,12 @@ test('parseUiCommand: find needs a string text and a boolean direction', () => {
   assert.equal(parseUiCommand({ type: 'find', text: 'x', forward: 'yes' }, known), null);
 });
 
-test('parseUiCommand: revealDownload needs a non-empty id', () => {
-  assert.equal(parseUiCommand({ type: 'revealDownload', id: '' }, known), null);
-  assert.equal(parseUiCommand({ type: 'revealDownload' }, known), null);
+test('parseUiCommand: revealDownload and removeDownload need a non-empty string id', () => {
+  for (const type of ['revealDownload', 'removeDownload']) {
+    assert.equal(parseUiCommand({ type, id: '' }, known), null, type);
+    assert.equal(parseUiCommand({ type }, known), null, type);
+    assert.equal(parseUiCommand({ type, id: 5 }, known), null, type);
+  }
 });
 
 test('parseUiCommand: rejects bad library commands', () => {

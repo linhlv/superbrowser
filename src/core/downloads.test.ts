@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { downloadsOf, recordDownload, safeFilename, uniqueDownloadPath, MAX_DOWNLOADS } from './downloads.ts';
+import { downloadsOf, recordDownload, removeDownload, safeFilename, uniqueDownloadPath, MAX_DOWNLOADS } from './downloads.ts';
 import type { DownloadState } from '../shared/types.ts';
 
 const DIR = '/Users/me/Downloads';
@@ -86,4 +86,14 @@ test('downloadsOf: only the given profile\'s downloads, in order', () => {
   assert.deepEqual(downloadsOf(list, 'P1').map((x) => x.id), ['a', 'c']);
   assert.deepEqual(downloadsOf(list, 'P2').map((x) => x.id), ['b']);
   assert.deepEqual(downloadsOf(list, ''), []);
+});
+
+test('removeDownload: drops a finished download, keeps a running one, never mutates', () => {
+  const list = [d('a', 'completed'), d('b', 'progressing'), d('c', 'cancelled'), d('e', 'interrupted')];
+  assert.deepEqual(removeDownload(list, 'a').map((x) => x.id), ['b', 'c', 'e']);
+  assert.deepEqual(removeDownload(list, 'c').map((x) => x.id), ['a', 'b', 'e']);
+  assert.deepEqual(removeDownload(list, 'e').map((x) => x.id), ['a', 'b', 'c']);
+  assert.equal(removeDownload(list, 'b'), list, 'still downloading: kept');
+  assert.equal(removeDownload(list, 'nope'), list, 'unknown id: unchanged');
+  assert.equal(list.length, 4);
 });

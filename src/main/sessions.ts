@@ -43,6 +43,11 @@ export function revealDownload(id: string): void {
   downloads?.reveal(id);
 }
 
+/** A finished download's remove button in the sidebar: takes it off the list, leaving the file in place. */
+export function removeListedDownload(id: string): void {
+  downloads?.remove(id);
+}
+
 /** The only way to get a profile's session: `persist:<chrome profile dir>`, set up on first use. */
 export function profileSession(dir: string): Session {
   const existing = sessions.get(dir);

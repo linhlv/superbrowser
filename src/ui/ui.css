@@ -113,7 +113,13 @@ body.ready .sec-a .ic { transition: transform .15s; } /* not on launch, when a r
 #dllist { overflow-y: auto; scrollbar-width: thin; }
 .dl { padding: 5px 8px; border-radius: 8px; }
 .dl:hover { background: rgba(255,255,255,.1); }
-.dl .f { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl .h { display: flex; align-items: center; gap: 4px; }
+.dl .f { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl .x { opacity: 0; border: 0; background: none; color: inherit; width: 20px; height: 20px; padding: 0; border-radius: 5px; flex: none; display: grid; place-items: center; }
+.dl .x[hidden] { display: none; }
+.dl .x .ic { width: 12px; height: 12px; }
+.dl:hover .x, .dl:focus-visible .x { opacity: .7; }
+.dl .x:hover { background: rgba(127,127,127,.3); opacity: 1; }
 .dl .s { font-size: 12px; opacity: .8; }
 .dl .s:empty { display: none; }
 .dl progress { display: block; width: 100%; height: 4px; margin-top: 4px; appearance: none; border: 0; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; }

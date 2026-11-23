@@ -51,6 +51,16 @@ export function recordDownload(list: readonly DownloadState[], d: DownloadState)
   return next.filter((x) => x !== oldest);
 }
 
+/**
+ * The list without download `id` once it has finished (completed, cancelled or failed), like Chrome's "Remove from
+ * list": the file stays where it was saved. A running or unknown download leaves the list as it is (the same array).
+ */
+export function removeDownload(list: DownloadState[], id: string): DownloadState[] {
+  const i = list.findIndex((x) => x.id === id);
+  if (i === -1 || list[i]!.state === 'progressing') return list;
+  return list.filter((_, j) => j !== i);
+}
+
 /** The sidebar shows only the shown profile's downloads, so other profiles' file names stay private (e.g. in a shared screen). */
 export function downloadsOf(list: readonly DownloadState[], dir: string): DownloadState[] {
   return list.filter((x) => x.dir === dir);

@@ -29,7 +29,7 @@ export type UiCommand =
   /** A tab row dropped just before tab `before` (null: last) in the shown profile. */
   | { type: 'reorderTab'; id: number; before: number | null }
   | { type: 'navigate'; input: string } | { type: 'back' } | { type: 'forward' } | { type: 'reload' }
-  | { type: 'toggleSidebar' } | { type: 'revealDownload'; id: string }
+  | { type: 'toggleSidebar' } | { type: 'revealDownload'; id: string } | { type: 'removeDownload'; id: string }
   | { type: 'find'; text: string; forward: boolean } | { type: 'findClose' }
   | { type: 'suggest'; seq: number; text: string }
   | { type: 'historyPage'; seq: number; query: string; before: number | null }
