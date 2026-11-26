@@ -45,3 +45,17 @@ export function stepSave(state: SaveState, event: SaveEvent, now: number): Step 
       return { state: idleSave, offer: event.handOff && !state.formSeen && !event.formOnPage ? login : null };
   }
 }
+
+export type SheetAnswer = 'save' | 'never' | 'notNow' | 'reask';
+
+/**
+ * What a Save password sheet's outcome means. `response`: the button index (Save, Never for This Site, Not Now), or
+ * null if the sheet never resolved. `windowClosed`: its window began closing (`close` or `closed`) before the answer.
+ * A sheet whose window closed under it (a page's window.close() never resolves it; a user's close resolves it with
+ * Not Now after `close`) was not answered: ask again on the main window.
+ */
+export function sheetAnswer(outcome: { response: number | null; windowClosed: boolean }): SheetAnswer {
+  if (outcome.response === 0) return 'save';
+  if (outcome.response === 1) return 'never';
+  return outcome.windowClosed ? 'reask' : 'notNow';
+}

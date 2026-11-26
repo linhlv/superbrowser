@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  idleSave, stepSave, SAVE_WINDOW_MS, SETTLE_MS, SPA_SUCCESS_MS,
+  idleSave, sheetAnswer, stepSave, SAVE_WINDOW_MS, SETTLE_MS, SPA_SUCCESS_MS,
   type PendingLogin, type SaveEvent, type SaveState,
 } from './pendingSave.ts';
 
@@ -143,4 +143,17 @@ test('stepSave does not mutate its input', () => {
   stepSave(s, { kind: 'settled' }, 5);
   stepSave(s, { kind: 'navigated' }, 5);
   assert.deepEqual(s, copy);
+});
+
+test('sheetAnswer: Save and Never are answers; Not Now only while the window is open; else ask again', () => {
+  assert.equal(sheetAnswer({ response: 0, windowClosed: false }), 'save');
+  assert.equal(sheetAnswer({ response: 1, windowClosed: false }), 'never');
+  assert.equal(sheetAnswer({ response: 2, windowClosed: false }), 'notNow');
+  // The user closed the popup: its close event fires, then the sheet resolves with the cancel button.
+  assert.equal(sheetAnswer({ response: 2, windowClosed: true }), 'reask');
+  // The page closed the popup (window.close()): the sheet never resolves.
+  assert.equal(sheetAnswer({ response: null, windowClosed: true }), 'reask');
+  // Out of range: ended, not answered.
+  assert.equal(sheetAnswer({ response: -1, windowClosed: true }), 'reask');
+  assert.equal(sheetAnswer({ response: 7, windowClosed: false }), 'notNow');
 });

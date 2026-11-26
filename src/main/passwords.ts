@@ -1,9 +1,9 @@
 import {
-  dialog, Menu, type BaseWindow, type BrowserWindow, type IpcMainEvent, type MenuItemConstructorOptions, type WebContents,
-  type WebFrameMain,
+  dialog, Menu, type BaseWindow, type BrowserWindow, type IpcMainEvent, type MenuItemConstructorOptions, type MessageBoxOptions,
+  type WebContents, type WebFrameMain,
 } from 'electron';
 import { loginOrigin, parseFieldRect, parseSubmitted, type SaveDecision } from '../core/logins.ts';
-import { idleSave, SAVE_WINDOW_MS, SETTLE_MS, stepSave, type PendingLogin, type SaveEvent, type SaveState } from '../core/pendingSave.ts';
+import { idleSave, SAVE_WINDOW_MS, SETTLE_MS, sheetAnswer, stepSave, type PendingLogin, type SaveEvent, type SaveState } from '../core/pendingSave.ts';
 import { PAGE_IPC, type LoginRow } from '../shared/types.ts';
 import type { Logins } from './logins.ts';
 
@@ -237,8 +237,34 @@ function fill(ctx: PasswordsContext, dir: string, frame: WebFrameMain, origin: s
 }
 
 /**
+ * Shows `options` as a sheet on `window` and waits for the answer or for the window to start closing, whichever comes
+ * first. A sheet whose window a page closes (window.close()) never resolves, so without the race it would hold up
+ * every later sheet; once the window is closing, the dialog's own result is ignored.
+ */
+function sheetOn(window: BaseWindow, options: MessageBoxOptions): Promise<{ response: number | null; windowClosed: boolean }> {
+  if (window.isDestroyed()) return Promise.resolve({ response: null, windowClosed: true });
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (outcome: { response: number | null; windowClosed: boolean }): void => {
+      if (done) return;
+      done = true;
+      window.removeListener('close', onClose);
+      window.removeListener('closed', onClose);
+      resolve(outcome);
+    };
+    const onClose = (): void => finish({ response: null, windowClosed: true });
+    window.once('close', onClose);
+    window.once('closed', onClose);
+    dialog.showMessageBox(window, options).then(
+      ({ response }) => finish({ response, windowClosed: false }),
+      () => finish({ response: null, windowClosed: window.isDestroyed() }),
+    );
+  });
+}
+
+/**
  * The Save password sheet: on `sheetWindow()` if it is still open, else on the main window. A sheet on another window
- * (a sign-in popup) that closes under it, ending it without an answer, is shown again on the main window.
+ * (a sign-in popup) that closes under it, ending it without an answer, is shown again once on the main window.
  */
 async function askToSave(ctx: PasswordsContext, dir: string, login: PendingLogin, sheetWindow: () => BaseWindow | null): Promise<void> {
   const { log, logins } = ctx;
@@ -253,7 +279,7 @@ async function askToSave(ctx: PasswordsContext, dir: string, login: PendingLogin
   const name = ctx.profileName(dir);
   // A login from a profile that is not on screen must not look like it belongs to the one that is.
   const detail = [login.username || 'No username', ...(ctx.shownProfile() === dir ? [] : [`Profile: ${name}`])].join('\n');
-  const { response } = await dialog.showMessageBox(window, {
+  const outcome = await sheetOn(window, {
     type: 'question',
     message: decision === 'update' ? `Update password for ${host}?` : `Save password for ${host}?`,
     detail,
@@ -261,21 +287,20 @@ async function askToSave(ctx: PasswordsContext, dir: string, login: PendingLogin
     defaultId: 0,
     cancelId: 2,
   });
-  // Save and Never are answers even if the window went away meanwhile; anything else from a window that closed
-  // (or a response out of range: the sheet was ended, not answered) asks again on the main window.
-  const answered = response === 0 || response === 1 || (response === 2 && !window.isDestroyed());
-  if (!answered && window !== main) {
+  const answer = sheetAnswer(outcome);
+  if (answer === 'reask') {
+    if (window === main) return; // the main window is closing: the app is quitting
     log(`the save sheet for ${login.origin} closed with its window; asking on the main window`);
     return askToSave(ctx, dir, login, () => main);
   }
   try {
-    if (response === 0) {
+    if (answer === 'save') {
       if (!logins.save(dir, login.origin, login.username, login.password)) {
         log(`could not save the login for ${login.origin} in profile ${dir}`);
         return;
       }
       log(`saved a login for ${login.origin} in profile ${dir}`);
-    } else if (response === 1) {
+    } else if (answer === 'never') {
       logins.never(dir, login.origin);
       log(`${login.origin} in profile ${dir}: never save`);
     } else {
