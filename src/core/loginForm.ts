@@ -45,13 +45,23 @@ export function findLoginFields(fields: readonly FieldInfo[], purpose: 'save' | 
   return { username: hinted ?? nearest, password };
 }
 
+const SEARCHY = /search|query|^q$/i;
+const USERNAMEY = /user|email|e-mail|login|account|identifier|phone/i;
+
+// Without a password field a field needs a hint, so a search box never counts.
+function isUsernameOnlyCandidate(field: FieldInfo): boolean {
+  if (!isTextLike(field) && !hasUsernameHint(field)) return false;
+  if (!field.visible || field.type.toLowerCase() === 'search') return false;
+  if (SEARCHY.test(field.name) || SEARCHY.test(field.id)) return false;
+  return field.type.toLowerCase() === 'email' || hasUsernameHint(field)
+    || USERNAMEY.test(field.name) || USERNAMEY.test(field.id);
+}
+
 // Username-first step of a two-step login: no visible password field yet.
 export function findUsernameOnly(fields: readonly FieldInfo[]): number | null {
   if (fields.some(isPassword)) return null;
-  const hinted = fields.findIndex(hasUsernameHint);
-  if (hinted >= 0) return hinted;
-  const first = fields.findIndex(isTextLike);
-  return first >= 0 ? first : null;
+  const found = fields.findIndex(isUsernameOnlyCandidate);
+  return found >= 0 ? found : null;
 }
 
 export function fieldRole(fields: readonly FieldInfo[], index: number): 'username' | 'password' | null {

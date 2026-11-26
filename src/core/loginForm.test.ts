@@ -34,7 +34,7 @@ test('change-password form uses the first new-password', () => {
 });
 
 test('username by autocomplete beats position', () => {
-  const fields = [f('text', { autocomplete: 'section-x username' }), f('search'), f('password')];
+  const fields = [f('text', { autocomplete: 'section-x username' }), f('text'), f('password')];
   assert.equal(findLoginFields(fields, 'fill')?.username, 0);
 });
 
@@ -53,6 +53,10 @@ test('no visible password', () => {
   assert.equal(findUsernameOnly(fields), 0);
   assert.equal(findUsernameOnly([f('email'), f('password')]), null);
   assert.equal(findUsernameOnly([f('search')]), null);
+  assert.equal(findUsernameOnly([f('text', { name: 'q' })]), null);
+  assert.equal(findUsernameOnly([f('text', { name: 'search' })]), null);
+  assert.equal(findUsernameOnly([f('text', { name: 'firstName' })]), null);
+  assert.equal(findUsernameOnly([f('text', { name: 'identifier' })]), 0);
   assert.equal(findUsernameOnly([f('text', { visible: false })]), null);
 });
 
@@ -63,4 +67,5 @@ test('fieldRole', () => {
   assert.equal(fieldRole(fields, 2), 'password');
   assert.equal(fieldRole([f('email')], 0), 'username');
   assert.equal(fieldRole(fields, 9), null);
+  assert.equal(fieldRole([f('text', { name: 'q' })], 0), null);
 });
