@@ -50,6 +50,7 @@ test('parseUiCommand: accepts every well-formed command and keeps only its field
     { type: 'toggleSidebar' },
     { type: 'revealDownload', id: 'd1' },
     { type: 'removeDownload', id: 'd1' },
+    { type: 'openDownload', id: 'd1' },
     { type: 'find', text: 'needle', forward: true },
     { type: 'find', text: '', forward: false },
     { type: 'findClose' },
@@ -115,8 +116,8 @@ test('parseUiCommand: find needs a string text and a boolean direction', () => {
   assert.equal(parseUiCommand({ type: 'find', text: 'x', forward: 'yes' }, known), null);
 });
 
-test('parseUiCommand: revealDownload and removeDownload need a non-empty string id', () => {
-  for (const type of ['revealDownload', 'removeDownload']) {
+test('parseUiCommand: revealDownload, removeDownload and openDownload need a non-empty string id', () => {
+  for (const type of ['revealDownload', 'removeDownload', 'openDownload']) {
     assert.equal(parseUiCommand({ type, id: '' }, known), null, type);
     assert.equal(parseUiCommand({ type }, known), null, type);
     assert.equal(parseUiCommand({ type, id: 5 }, known), null, type);

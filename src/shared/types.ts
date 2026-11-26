@@ -9,7 +9,7 @@ export type TabInfo = { id: number; title: string; url: string; favicon: string 
 /** `canPin`: a web page; `pinned`: its site is pinned in this profile (the row's pin button). */
 export type UiTab = TabInfo & { canPin: boolean; pinned: boolean };
 
-export type DownloadState = { id: string; dir: string; filename: string; path: string; state: 'progressing' | 'completed' | 'cancelled' | 'interrupted'; received: number; total: number };
+export type DownloadState = { id: string; dir: string; filename: string; path: string; state: 'progressing' | 'completed' | 'cancelled' | 'interrupted'; received: number; total: number; /** A finished download that is a PDF (opens in a tab). */ pdf: boolean };
 export type UiState = {
   profiles: UiProfile[]; // visible profiles in bar order; shortcut 1–9 or null
   pins: UiPin[];
@@ -29,7 +29,7 @@ export type UiCommand =
   /** A tab row dropped just before tab `before` (null: last) in the shown profile. */
   | { type: 'reorderTab'; id: number; before: number | null }
   | { type: 'navigate'; input: string } | { type: 'back' } | { type: 'forward' } | { type: 'reload' }
-  | { type: 'toggleSidebar' } | { type: 'revealDownload'; id: string } | { type: 'removeDownload'; id: string }
+  | { type: 'toggleSidebar' } | { type: 'revealDownload'; id: string } | { type: 'removeDownload'; id: string } | { type: 'openDownload'; id: string }
   | { type: 'find'; text: string; forward: boolean } | { type: 'findClose' }
   | { type: 'suggest'; seq: number; text: string }
   | { type: 'historyPage'; seq: number; query: string; before: number | null }

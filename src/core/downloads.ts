@@ -67,3 +67,28 @@ export function removeDownload(list: DownloadState[], id: string): DownloadState
 export function downloadsOf(list: readonly DownloadState[], dir: string): DownloadState[] {
   return list.filter((x) => x.dir === dir);
 }
+
+/** How far into a file its PDF header may start (readers accept junk before it). */
+const PDF_HEADER_WITHIN = 1024;
+
+/**
+ * Whether a saved download is a PDF that can open in a tab: its name ends in .pdf (a file: URL's type comes from its
+ * extension) and its first `head` bytes hold the `%PDF-` header (so an HTML page named .pdf is not one).
+ */
+export function isPdfFile(filename: string, head: Uint8Array): boolean {
+  if (!/.\.pdf$/i.test(filename)) return false;
+  const text = new TextDecoder('latin1').decode(head.subarray(0, PDF_HEADER_WITHIN));
+  const at = text.indexOf('%PDF-');
+  return at !== -1 && at + 5 <= PDF_HEADER_WITHIN;
+}
+
+/** A page can start downloads without a click: at most this many PDFs open on their own per profile… */
+export const AUTO_OPEN_MAX = 5;
+/** …in this many ms; the rest are only saved and listed. */
+export const AUTO_OPEN_WINDOW_MS = 60_000;
+
+/** The times of recent automatic opens with one at `now` added, or null when the limit is reached. */
+export function allowAutoOpen(recent: readonly number[], now: number): number[] | null {
+  const kept = recent.filter((t) => now - t < AUTO_OPEN_WINDOW_MS);
+  return kept.length >= AUTO_OPEN_MAX ? null : [...kept, now];
+}

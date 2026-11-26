@@ -170,9 +170,9 @@ function renderTabs(s: UiState): void {
   }
 }
 
-// Download rows are kept by id too; newest first. Clicking the row does nothing: its folder button (or Return on the
-// focused row) shows the file in Finder; a finished one's × (or Delete on the focused row) takes it off the list and
-// leaves the file where it is.
+// Download rows are kept by id too; newest first. Clicking a finished PDF's row (or Return on it) opens it in a tab;
+// clicking any other row does nothing. The folder button (or ⌘Return, or Return on a row that isn't a PDF) shows the
+// file in Finder; a finished one's × (or Delete on the focused row) takes it off the list and leaves the file where it is.
 const downloadsSection = byId('downloads');
 const downloadList = byId('dllist');
 const downloadRows = new Map<string, HTMLElement>();
@@ -195,8 +195,13 @@ function createDownloadRow(id: string): HTMLElement {
   row.tabIndex = 0;
   reveal.addEventListener('click', (e) => { e.stopPropagation(); sb.send({ type: 'revealDownload', id }); });
   remove.addEventListener('click', (e) => { e.stopPropagation(); sb.send({ type: 'removeDownload', id }); });
+  row.addEventListener('click', () => { if (row.classList.contains('openable')) sb.send({ type: 'openDownload', id }); });
   row.addEventListener('keydown', (e) => {
-    if (e.target === row && e.key === 'Enter' && !e.isComposing && !e.repeat) { e.preventDefault(); sb.send({ type: 'revealDownload', id }); return; }
+    if (e.target === row && e.key === 'Enter' && !e.isComposing && !e.repeat) {
+      e.preventDefault();
+      sb.send({ type: row.classList.contains('openable') && !e.metaKey ? 'openDownload' : 'revealDownload', id });
+      return;
+    }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !remove.hidden) { e.preventDefault(); sb.send({ type: 'removeDownload', id }); }
   });
   downloadRows.set(id, row);
@@ -211,6 +216,7 @@ function updateDownloadRow(row: HTMLElement, d: DownloadState): void {
   if (name.textContent !== d.filename) name.textContent = d.filename;
   row.title = d.filename;
   row.classList.toggle('running', d.state === 'progressing');
+  row.classList.toggle('openable', d.pdf);
   const bar = row.querySelector('progress')!;
   bar.hidden = d.state !== 'progressing';
   row.querySelector<HTMLElement>('.x')!.hidden = d.state === 'progressing'; // a running download is cancelled from the page, not here

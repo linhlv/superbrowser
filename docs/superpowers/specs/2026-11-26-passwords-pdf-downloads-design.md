@@ -214,3 +214,34 @@ fixes needed for the PDF viewer's internal frames.
 - **Delete asks first:** the Passwords section's Delete (menu or forward-Delete key; Backspace does nothing)
   shows a confirm sheet naming the site and username, Cancel the default.
 - At most one save sheet per page waits or shows at a time.
+
+## Follow-up decisions (2026-11-27, after the first build)
+
+The user answered the three open questions:
+
+- **PDFs open, both ways:** a downloaded PDF (an attachment, a "Download PDF" button) is still saved to
+  `~/Downloads` and listed, then opens in a new tab of its profile. It must be named `.pdf` and hold `%PDF-`
+  in its first 1024 bytes (`isPdfFile`); at most 5 open on their own per profile per minute (`allowAutoOpen`),
+  and a download whose URL is the starting page's own URL (the viewer's Download button, probed in
+  Electron 45) is not reopened. Clicking a finished PDF's row (or Return on it) opens it (`openDownload`);
+  ⌘Return shows any row in Finder; other rows' click still does nothing. A PDF opened in a profile that isn't
+  on screen is added behind its active tab and the "Downloaded" notification still shows.
+- **Not at `file:` URLs.** The first version opened them at `file://…`; review showed (by probe) that a `file:`
+  page in a page session can read local files and other sites' responses (Electron's
+  `GrantFileProtocolExtraPrivileges` fuse is on), and that a PDF link to an HTML file the same site had saved
+  beside it would hand it that power. PDFs now open at `superbrowser-pdf://<token>/<name>`: a non-standard
+  scheme (opaque origin), served per profile session from the downloads folder only for an HMAC token of
+  profile and name under a key in `<userData>/pdf-url.key` (`pdfUrl.ts`, `pdfFiles.ts`). Probed: the viewer
+  renders it streamed, a sibling name under the same token gets the 404 text, web pages can't fetch it, and
+  tabs reopen after a relaunch. The fuse itself is left as it is (our own UI pages load from `file:`).
+- **Copy Password without Touch ID asks first:** a "Copy the password for <host>?" sheet, Copy the default.
+- **Clipboard:** the copied password is kept (not cleared, not marked concealed), as the user wants to paste
+  it later.
+- **One-click fill:** a click into a login field fills at once when the site has exactly one saved login,
+  every field the fill would write is empty, the field is plainly shown (combined opacity ≥ 0.5), it is in the
+  page's main frame, and no one-click fill happened yet in this document (`fillAction`, `quick`); otherwise
+  the menu, as before. This replaces "filled only after the user picks it from a menu": the trusted click is
+  the user's choice. Residual risk, accepted as in Chrome's autofill: script on the saved origin (the site
+  itself, an XSS, user-hosted content on it) can still lure a click onto its own login field and read the one
+  saved password for that origin. The opacity check is only a heuristic (`filter: opacity(0)`, `clip-path`,
+  transparent text or a tiny field get past it); the main-frame and once-per-document rules are the real limits.

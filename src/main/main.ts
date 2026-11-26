@@ -31,8 +31,9 @@ import { buildAddProfileMenu, buildLibraryMenu, buildMenu, buildPinMenu, buildTa
 import { Logins, type LoginCrypto } from './logins.ts';
 import { isPopupWindow } from './pages.ts';
 import { configurePasswords } from './passwords.ts';
+import { configurePdfFiles, pdfUrlFor, registerPdfScheme } from './pdfFiles.ts';
 import { ProfileManager } from './profileManager.ts';
-import { configureSessions, removeListedDownload, revealDownload } from './sessions.ts';
+import { configureSessions, openListedDownload, removeListedDownload, revealDownload } from './sessions.ts';
 import { TabManager } from './tabManager.ts';
 
 app.userAgentFallback = userAgent(chromeMajor(process.versions.chrome));
@@ -99,7 +100,9 @@ function start(): void {
     return found ? profileLabel(found, state.displayNames) : dir;
   };
 
+  registerPdfScheme(); // before ready
   void app.whenReady().then(() => {
+    configurePdfFiles(app.getPath('userData'), () => app.getPath('downloads'), log);
     configureSessions({
       log,
       mainWindow: () => win,
@@ -118,6 +121,12 @@ function start(): void {
       },
       notify: (title, body) => {
         if (Notification.isSupported()) new Notification({ title, body }).show();
+      },
+      // A new tab of the download's profile: shown at once if that profile is on screen, else added behind its active tab.
+      openPdf: (dir, file) => {
+        const url = pdfUrlFor(dir, file);
+        const shown = tabs.snapshot().dir === dir;
+        if (url === null || tabs.newTab(url, { dir, activate: shown }) === null) log(`could not open the downloaded PDF ${file} in profile ${dir}`);
       },
     });
 
@@ -464,7 +473,10 @@ function start(): void {
       }).popup({ window });
     };
 
-    /** Copy Password: behind Touch ID when the Mac has it (a rejected prompt is a cancel), else copied directly. */
+    /**
+     * Copy Password: behind Touch ID when the Mac can use it now (a rejected prompt is a cancel); without it (no sensor,
+     * lid closed) it asks first. The copied password stays on the clipboard.
+     */
     const copyPassword = async (dir: string, id: string, origin: string): Promise<void> => {
       const where = new URL(origin).host;
       if (systemPreferences.canPromptTouchID()) {
@@ -474,7 +486,15 @@ function start(): void {
           return; // cancelled or failed
         }
       } else {
-        log('Touch ID is not available: copying the password without asking');
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'question',
+          message: `Copy the password for ${where}?`,
+          detail: 'It stays on the clipboard until you copy something else.',
+          buttons: ['Copy', 'Cancel'],
+          defaultId: 0,
+          cancelId: 1,
+        });
+        if (response !== 0) return;
       }
       const password = orElse(`reading a password of ${dir}`, null, () => logins.password(dir, id));
       if (password === null) {
@@ -753,6 +773,7 @@ function start(): void {
         case 'toggleSidebar': setSidebarVisible(!state.sidebarVisible); break;
         case 'revealDownload': revealDownload(cmd.id); break;
         case 'removeDownload': removeListedDownload(cmd.id); break;
+        case 'openDownload': openListedDownload(cmd.id); break;
         case 'find': findBar.find(cmd.text, cmd.forward); break;
         case 'findClose': findBar.close(true); break;
         case 'suggest': // from the toolbar view, whose address field shows the suggestions

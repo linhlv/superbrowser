@@ -2,7 +2,7 @@ import {
   dialog, Menu, type BaseWindow, type BrowserWindow, type IpcMainEvent, type MenuItemConstructorOptions, type MessageBoxOptions,
   type WebContents, type WebFrameMain,
 } from 'electron';
-import { loginOrigin, parseFieldRect, parseSubmitted, type SaveDecision } from '../core/logins.ts';
+import { fillAction, loginOrigin, parseFieldClick, parseSubmitted, type SaveDecision } from '../core/logins.ts';
 import { idleSave, SAVE_WINDOW_MS, SETTLE_MS, sheetAnswer, stepSave, type PendingLogin, type SaveEvent, type SaveState } from '../core/pendingSave.ts';
 import { PAGE_IPC, type LoginRow } from '../shared/types.ts';
 import type { Logins } from './logins.ts';
@@ -35,7 +35,9 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 
 /**
  * Listens to the frame preload's login messages from page `wc` of profile `dir` (a tab or a popup): holds a submitted
- * login until the sign-in looks successful, then asks to save it; pops up the saved logins under a clicked login field.
+ * login until the sign-in looks successful, then asks to save it. A click on a login field fills the site's only saved
+ * login at once into an empty, plainly shown form of the main frame (once per page), else pops up the saved logins
+ * under the field (`fillAction`).
  * The profile is always `dir` and the origin always the sending frame's, never anything the page sent.
  * `pageOffset` is where the page's view sits in `menuWindow()` (for placing the fill menu).
  */
@@ -51,6 +53,8 @@ export function wirePasswords(
   let sheetQueued = false;
   /** The origin whose login form this page's current document reported in its main frame; reset on navigation. */
   let formOrigin: string | null = null;
+  /** This page's current document already had a one-click fill; reset on navigation. */
+  let quickFilled = false;
 
   const clearSettle = (): void => {
     if (settle) clearTimeout(settle);
@@ -124,10 +128,18 @@ export function wirePasswords(
   wc.ipc.on(PAGE_IPC.loginFieldClicked, (e, raw: unknown) => {
     const frame = e.senderFrame;
     const origin = senderOrigin(e);
-    const rect = parseFieldRect(raw);
+    const rect = parseFieldClick(raw);
     if (!frame || !origin || !rect) return;
-    const items = fillChoices(ctx, dir, frame, origin);
-    if (items.length === 0) return; // nothing saved here: the page learns nothing
+    const saved = savedFor(ctx, dir, origin);
+    // One-click fill only in the main frame (not an embedded widget) and once per page: clearing the form to type
+    // another account then gets the menu.
+    const action = fillAction(saved.length, rect.quick && frame.parent === null && !quickFilled);
+    if (action === 'none') return; // nothing saved here: the page learns nothing
+    if (action === 'fill') {
+      quickFilled = true;
+      return fill(ctx, dir, frame, origin, saved[0]!); // the only login, into an empty form
+    }
+    const items = fillChoices(ctx, dir, frame, origin, saved);
     const window = menuWindow();
     if (!window || window.isDestroyed()) return;
     const menu = Menu.buildFromTemplate([
@@ -152,6 +164,7 @@ export function wirePasswords(
   wc.on('did-navigate', () => {
     clearSettle();
     formOrigin = null;
+    quickFilled = false;
     step({ kind: 'navigated' });
   });
   wc.on('did-stop-loading', () => {
@@ -197,8 +210,10 @@ function savedFor(ctx: PasswordsContext, dir: string, origin: string): LoginRow[
 }
 
 /** One item per login saved for `origin`; choosing one fills `frame` if it still shows that origin. */
-function fillChoices(ctx: PasswordsContext, dir: string, frame: WebFrameMain, origin: string): MenuItemConstructorOptions[] {
-  return savedFor(ctx, dir, origin).map((row) => ({
+function fillChoices(
+  ctx: PasswordsContext, dir: string, frame: WebFrameMain, origin: string, saved = savedFor(ctx, dir, origin),
+): MenuItemConstructorOptions[] {
+  return saved.map((row) => ({
     label: row.username || 'No username',
     click: () => fill(ctx, dir, frame, origin, row),
   }));

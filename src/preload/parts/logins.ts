@@ -142,7 +142,10 @@ function submitted(container: Element): void {
   if (only !== null && form.inputs[only].value !== '') usernameFirst = form.inputs[only].value;
 }
 
-/** A trusted left mousedown or ArrowDown on a login field: remember its form and tell main where the field is. */
+/**
+ * A trusted left mousedown or ArrowDown on a login field: remember its form and tell main where the field is and
+ * whether a one-click fill may happen (the form is still empty and the field plainly shown).
+ */
 function fieldClicked(input: HTMLInputElement): void {
   const container = formOf(input);
   if (!container) return;
@@ -150,7 +153,29 @@ function fieldClicked(input: HTMLInputElement): void {
   if (fieldRole(form.fields, form.inputs.indexOf(input)) === null) return;
   clickedForm = new WeakRef(container);
   const r = input.getBoundingClientRect();
-  ipcRenderer.send(PAGE_IPC.loginFieldClicked, { x: r.x, y: r.y, width: r.width, height: r.height });
+  const quick = fillTargetsEmpty(form) && plainlyShown(input);
+  ipcRenderer.send(PAGE_IPC.loginFieldClicked, { x: r.x, y: r.y, width: r.width, height: r.height, quick });
+}
+
+/** Below this combined opacity a field doesn't count as plainly shown (it may sit faded out under a decoy button). */
+const MIN_OPACITY = 0.5;
+
+/** Whether `el` is drawn mostly opaque: its own and its ancestors' opacity (through shadow roots) multiplied. */
+function plainlyShown(el: Element): boolean {
+  let opacity = 1;
+  for (let at: Element | null = el, steps = 0; at && steps < 64; steps++) {
+    opacity *= Number.parseFloat(getComputedStyle(at).opacity) || 0;
+    const root: Node | null = at.parentNode;
+    at = at.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return opacity >= MIN_OPACITY;
+}
+
+/** Whether every field a fill would write in `form` is still empty (then one saved login fills at once). */
+function fillTargetsEmpty(form: Form): boolean {
+  const found = findLoginFields(form.fields, 'fill');
+  const targets = found ? [found.username, found.password] : [findUsernameOnly(form.fields)];
+  return targets.every((i) => i === null || form.inputs[i].value === '');
 }
 
 function setValue(input: HTMLInputElement, value: string): void {

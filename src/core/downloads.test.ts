@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { downloadProgressText, formatBytes, downloadsOf, recordDownload, removeDownload, safeFilename, uniqueDownloadPath, MAX_DOWNLOADS } from './downloads.ts';
+import { downloadProgressText, formatBytes, downloadsOf, recordDownload, removeDownload, safeFilename, uniqueDownloadPath, MAX_DOWNLOADS,
+  isPdfFile, allowAutoOpen, AUTO_OPEN_MAX, AUTO_OPEN_WINDOW_MS } from './downloads.ts';
 import type { DownloadState } from '../shared/types.ts';
 
 const DIR = '/Users/me/Downloads';
@@ -52,7 +53,7 @@ test('safeFilename: very long names are cut, keeping the extension', () => {
 });
 
 const d = (id: string, state: DownloadState['state'] = 'progressing', dir = 'P1'): DownloadState =>
-  ({ id, dir, filename: `${id}.bin`, path: `${DIR}/${id}.bin`, state, received: 0, total: 10 });
+  ({ id, dir, filename: `${id}.bin`, path: `${DIR}/${id}.bin`, state, received: 0, total: 10, pdf: false });
 
 test('recordDownload: appends new, replaces known in place, never mutates', () => {
   const l0: DownloadState[] = [];
@@ -115,4 +116,33 @@ test('formatBytes: a value that rounds up to 1024 moves to the next unit', () =>
 test('downloadProgressText: "x of y", or just x when the size is unknown', () => {
   assert.equal(downloadProgressText(12.3 * 1024 * 1024, 40 * 1024 * 1024), '12.3 MB of 40 MB');
   assert.equal(downloadProgressText(1536, 0), '1.5 KB');
+});
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+
+test('isPdfFile: a .pdf name (any case) whose first 1024 bytes hold %PDF-', () => {
+  assert.equal(isPdfFile('a.pdf', bytes('%PDF-1.7\n...')), true);
+  assert.equal(isPdfFile('Invoice (1).PDF', bytes('%PDF-1.4')), true);
+  assert.equal(isPdfFile('a.pdf', bytes('\r\n junk before the header %PDF-1.4')), true); // readers allow leading bytes
+  assert.equal(isPdfFile('a.pdf', bytes('<html><script>alert(1)</script>')), false);
+  assert.equal(isPdfFile('a.pdf', bytes('')), false);
+  assert.equal(isPdfFile('a.pdf', bytes(' '.repeat(1024) + '%PDF-1.4')), false);
+  assert.equal(isPdfFile('a.html', bytes('%PDF-1.4')), false);
+  assert.equal(isPdfFile('a.pdf.exe', bytes('%PDF-1.4')), false);
+  assert.equal(isPdfFile('pdf', bytes('%PDF-1.4')), false);
+});
+
+test('allowAutoOpen: at most AUTO_OPEN_MAX in AUTO_OPEN_WINDOW_MS, older opens forgotten', () => {
+  let recent: number[] = [];
+  for (let i = 0; i < AUTO_OPEN_MAX; i++) {
+    const next = allowAutoOpen(recent, 1000 + i);
+    assert.ok(next, `open ${i + 1}`);
+    recent = next;
+  }
+  assert.equal(allowAutoOpen(recent, 1000 + AUTO_OPEN_MAX), null);
+  const later = allowAutoOpen(recent, 1000 + AUTO_OPEN_WINDOW_MS);
+  assert.ok(later);
+  assert.ok(later.length <= AUTO_OPEN_MAX);
+  assert.equal(later.at(-1), 1000 + AUTO_OPEN_WINDOW_MS);
+  assert.deepEqual(allowAutoOpen([], 5), [5]);
 });

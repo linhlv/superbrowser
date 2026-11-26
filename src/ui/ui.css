@@ -117,6 +117,8 @@ body.ready .sec-a .ic { transition: transform .15s; } /* not on launch, when a r
 #dllist { overflow-y: auto; scrollbar-width: thin; }
 .dl { padding: 5px 8px; border-radius: 8px; }
 .dl:hover { background: rgba(255,255,255,.1); }
+.dl.openable .f { text-decoration: underline transparent; transition: text-decoration-color .12s; }
+.dl.openable:hover .f { text-decoration-color: currentColor; } /* a finished PDF opens on click */
 .dl .h { display: flex; align-items: center; gap: 4px; }
 .dl .f { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dl .x, .dl .rv { opacity: 0; border: 0; background: none; color: inherit; width: 20px; height: 20px; padding: 0; border-radius: 5px; flex: none; display: grid; place-items: center; }

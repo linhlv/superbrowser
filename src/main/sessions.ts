@@ -10,6 +10,7 @@ import {
 } from '../core/permissions.ts';
 import { PAGE_WEB_PREFERENCES } from '../core/tabs.ts';
 import { Downloads, type DownloadsContext } from './downloads.ts';
+import { servePdfFiles } from './pdfFiles.ts';
 
 /** What profile sessions need from the app. */
 export type SessionContext = DownloadsContext & {
@@ -41,6 +42,11 @@ export function configureSessions(ctx: SessionContext): void {
 /** The sidebar's Downloads list was clicked: shows that file in Finder (only files Superbrowser saved). */
 export function revealDownload(id: string): void {
   downloads?.reveal(id);
+}
+
+/** A finished PDF in the sidebar's Downloads list was clicked: opens it in a tab of its profile. */
+export function openListedDownload(id: string): void {
+  downloads?.open(id);
 }
 
 /** A finished download's remove button in the sidebar: takes it off the list, leaving the file in place. */
@@ -76,14 +82,23 @@ export function profileSession(dir: string): Session {
     callback({ requestHeaders: withClientHints(details.requestHeaders, details.url, hints, requested) });
   });
   installPermissionHandlers(s, dir);
+  servePdfFiles(s, dir); // downloaded PDFs' tabs (superbrowser-pdf:), this profile's only
   // Popups and background profiles included: every download of this profile is saved and listed.
-  s.on('will-download', (_e, item) => downloads?.track(item, dir));
+  s.on('will-download', (_e, item, wc) => downloads?.track(item, dir, pageUrlOf(wc)));
   // dist/main.cjs → dist/preload/frame.cjs, in every frame (see pageWebPreferences): passkey requests fail fast,
   // and navigator.userAgentData names Google Chrome like the headers above.
   s.registerPreloadScript({ type: 'frame', id: 'superbrowser-frame', filePath: path.join(__dirname, 'preload', 'frame.cjs') });
   sessions.set(dir, s);
   context.log(`session ready for profile ${dir}`);
   return s;
+}
+
+function pageUrlOf(wc: WebContents | undefined): string | null {
+  try {
+    return wc && !wc.isDestroyed() ? wc.getURL() : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The values client hints carry, from this Electron's Chromium and this Mac. */

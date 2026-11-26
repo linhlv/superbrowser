@@ -123,6 +123,28 @@ export function parseSubmitted(raw: unknown): { username: string; password: stri
   return { username: username.replace(/[\p{Cc}\u2028\u2029]/gu, ''), password };
 }
 
+/**
+ * A clicked login field: where it is, and whether a one-click fill may happen (every field the fill would write is empty,
+ * and the field is plainly shown: not faded out under something else).
+ */
+export type FieldClick = FieldRect & { quick: boolean };
+
+/** `parseFieldRect` plus `quick`, which is true only when the page sent exactly true. */
+export function parseFieldClick(raw: unknown): FieldClick | null {
+  const rect = parseFieldRect(raw);
+  return rect && isObj(raw) ? { ...rect, quick: raw['quick'] === true } : null;
+}
+
+/**
+ * What a click on a login field does: with exactly one login saved for the site and `quick` (an empty, plainly shown
+ * field in the page's main frame, not yet filled this way on this page), it fills that login at once; with more, or
+ * otherwise, it shows the menu; with none, nothing (the page learns nothing). The form is never submitted.
+ */
+export function fillAction(saved: number, quick: boolean): 'none' | 'fill' | 'menu' {
+  if (saved === 0) return 'none';
+  return saved === 1 && quick ? 'fill' : 'menu';
+}
+
 export function parseFieldRect(raw: unknown): FieldRect | null {
   if (!isObj(raw)) return null;
   const { x, y, width, height } = raw;

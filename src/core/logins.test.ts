@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   emptyLoginStore, decodeLoginStore, loginOrigin, loginsFor, saveDecision, upsertLogin, touchLogin,
-  removeLogin, addNever, removeNever, parseSubmitted, parseFieldRect, MAX_USERNAME, MAX_PASSWORD,
+  removeLogin, addNever, removeNever, parseSubmitted, parseFieldRect, parseFieldClick, fillAction, MAX_USERNAME, MAX_PASSWORD,
   type LoginStore,
 } from './logins.ts';
 
@@ -98,4 +98,21 @@ test('parseFieldRect', () => {
   assert.equal(parseFieldRect({ x: 0, y: 0, width: 20000, height: 1 }), null);
   assert.equal(parseFieldRect({ x: 0, y: 0, width: 1 }), null);
   assert.equal(parseFieldRect(null), null);
+});
+
+test('parseFieldClick: a field rect plus whether a one-click fill may happen (anything but true is no)', () => {
+  assert.deepEqual(parseFieldClick({ x: 1, y: 2, width: 3, height: 4, quick: true }), { x: 1, y: 2, width: 3, height: 4, quick: true });
+  assert.deepEqual(parseFieldClick({ x: 1, y: 2, width: 3, height: 4 }), { x: 1, y: 2, width: 3, height: 4, quick: false });
+  assert.deepEqual(parseFieldClick({ x: 1, y: 2, width: 3, height: 4, quick: 'yes' }), { x: 1, y: 2, width: 3, height: 4, quick: false });
+  assert.equal(parseFieldClick({ x: 0, y: 0, width: -1, height: 1, quick: true }), null);
+  assert.equal(parseFieldClick(undefined), null);
+});
+
+test('fillAction: one saved login fills at once when quick; otherwise the menu, or nothing when none is saved', () => {
+  assert.equal(fillAction(0, true), 'none');
+  assert.equal(fillAction(0, false), 'none');
+  assert.equal(fillAction(1, true), 'fill');
+  assert.equal(fillAction(1, false), 'menu'); // typed already, faded out, in a subframe, or filled once: let the user choose
+  assert.equal(fillAction(2, true), 'menu');
+  assert.equal(fillAction(3, false), 'menu');
 });
