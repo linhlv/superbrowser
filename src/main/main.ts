@@ -20,7 +20,7 @@ import { trailingThrottle } from '../core/throttle.ts';
 import { inlineCompletion, rankSuggestions } from '../core/suggest.ts';
 import { barPins, barProfiles, parseUiCommand } from '../core/uiProtocol.ts';
 import {
-  IPC, type BookmarkNode, type DownloadState, type LibraryReply, type Section, type UiCommand, type UiState,
+  IPC, type BookmarkNode, type DownloadState, type LibraryReply, type LoginRow, type Section, type UiCommand, type UiState,
 } from '../shared/types.ts';
 import { createBrowserWindow, createUiView, FindBar, layoutWindow, Toolbar } from './browserWindow.ts';
 import { newProfileInChrome, openProfileInChrome, readChromeProfiles } from './chrome.ts';
@@ -484,24 +484,42 @@ function start(): void {
       clipboard.writeText(password);
     };
 
-    const deleteLogin = (dir: string, id: string): void => {
-      orElse(`deleting a login of ${dir}`, undefined, () => void logins.remove(dir, id));
+    /** The shown profile and its login `id`, or null (logged) when the shown profile has no such login. */
+    const shownLogin = (id: string, what: string): { dir: string; login: LoginRow } | null => {
+      const dir = shownDir();
+      const login = dir ? orElse(`reading the logins of ${dir}`, [], () => logins.list(dir)).find((l) => l.id === id) : undefined;
+      if (!dir || !login) {
+        log(`ignored ${what} for login ${id}: not in the shown profile`);
+        return null;
+      }
+      return { dir, login };
+    };
+
+    /** A saved password can't be got back: deleting one always asks first, Cancel being the default. */
+    const deleteLogin = async (dir: string, login: LoginRow): Promise<void> => {
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning',
+        message: `Delete the saved password for ${new URL(login.origin).host}?`,
+        detail: login.username || 'No username',
+        buttons: ['Delete', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+      });
+      if (response !== 0) return;
+      orElse(`deleting a login of ${dir}`, undefined, () => void logins.remove(dir, login.id));
       libraryChanged();
     };
 
     const showLoginMenu = (id: string): void => {
-      const dir = shownDir();
-      const login = dir ? orElse(`reading the logins of ${dir}`, [], () => logins.list(dir)).find((l) => l.id === id) : undefined;
-      if (!dir || !login) {
-        log(`ignored a menu for login ${id}: not in the shown profile`);
-        return;
-      }
+      const found = shownLogin(id, 'a menu');
+      if (!found) return;
+      const { dir, login } = found;
       buildLibraryMenu(loginMenuSpec(), (choice) => {
         switch (choice.id) {
           case 'copyUsername': clipboard.writeText(login.username); break;
           case 'copyPassword': void copyPassword(dir, id, login.origin).catch(logFailure('copying a password')); break;
           case 'openSite': tabs.newTab(login.origin, { dir }); break;
-          case 'deleteLogin': deleteLogin(dir, id); break;
+          case 'deleteLogin': void deleteLogin(dir, login).catch(logFailure('deleting a login')); break;
         }
       }).popup({ window });
     };
@@ -764,8 +782,8 @@ function start(): void {
         case 'historyMenu': showHistoryMenu(cmd.url); break;
         case 'loginMenu': showLoginMenu(cmd.id); break;
         case 'deleteLogin': {
-          const dir = shownDir();
-          if (dir) deleteLogin(dir, cmd.id);
+          const found = shownLogin(cmd.id, 'a delete');
+          if (found) void deleteLogin(found.dir, found.login).catch(logFailure('deleting a login'));
           break;
         }
         case 'removeNever': {

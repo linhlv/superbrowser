@@ -33,7 +33,7 @@ export function setupPasswordsSection(opts: { sb: SuperbrowserApi; root: HTMLEle
     r.addEventListener('click', menu); // a click has nothing to open: it shows the same menu as a right-click
     r.addEventListener('keydown', (e) => {
       if (e.target !== r || e.isComposing) return;
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); sb.send({ type: 'deleteLogin', id: l.id }); }
+      if (e.key === 'Delete') { e.preventDefault(); sb.send({ type: 'deleteLogin', id: l.id }); } // asks first; never Backspace
       else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); menu(); }
     });
     return r;
