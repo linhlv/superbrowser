@@ -191,7 +191,7 @@ Walk this list on the installed app after a change that affects it.
     - Selected text: Copy, Search Google for "…".
     - A text field: Cut, Copy, Paste, Select All.
     - Inspect opens DevTools at the element.
-37. Download a PDF twice. Both appear in the sidebar's Downloads list, and `~/Downloads` has `x.pdf` and `x (1).pdf`. A "Downloaded x.pdf" notification appears. Clicking a row shows the file in Finder. While a download runs its row has no ×; once done, hovering shows one, and clicking it removes the row (the file stays in `~/Downloads`). ⌃2 shows another profile: its Downloads list doesn't show `x.pdf`.
+37. Download a PDF twice. Both appear in the sidebar's Downloads list, and `~/Downloads` has `x.pdf` and `x (1).pdf`. A "Downloaded x.pdf" notification appears. Clicking a row does nothing; its folder button (or Return on the focused row) shows the file in Finder. A running download's row is tinted, its name bold, its bar striped and moving, with "… MB of … MB". While a download runs its row has no ×; once done, hovering shows one, and clicking it removes the row (the file stays in `~/Downloads`). ⌃2 shows another profile: its Downloads list doesn't show `x.pdf`.
 38. YouTube full screen: the video fills the window (the toolbar strip is hidden too) and the window goes full screen. Clicking the video's top controls doesn't drag the window. Esc restores the toolbar, sidebar and bar. If the window was already full screen before, it stays full screen. ⌃2 during a full-screen video ends it.
 
 **Bookmarks and history**

@@ -7,6 +7,7 @@ import { setupRowDrag } from './parts/rowDrag.ts';
 import { activatable, el, faviconIcon, isImageUrl, markCurrent } from './parts/dom.ts';
 import { fillIcons, icon } from './parts/icons.ts';
 import { readableTint } from '../core/colors.ts';
+import { downloadProgressText } from '../core/downloadText.ts';
 import type { DownloadState, Section, UiState, UiTab } from '../shared/types.ts';
 
 declare global {
@@ -166,8 +167,9 @@ function renderTabs(s: UiState): void {
   }
 }
 
-// Download rows are kept by id too; newest first. A click shows the file in Finder; a finished one's × (or Delete
-// on the focused row) takes it off the list and leaves the file where it is.
+// Download rows are kept by id too; newest first. Clicking the row does nothing: its folder button (or Return on the
+// focused row) shows the file in Finder; a finished one's × (or Delete on the focused row) takes it off the list and
+// leaves the file where it is.
 const downloadsSection = byId('downloads');
 const downloadList = byId('dllist');
 const downloadRows = new Map<string, HTMLElement>();
@@ -179,15 +181,21 @@ function createDownloadRow(id: string): HTMLElement {
   remove.title = 'Remove from List';
   remove.setAttribute('aria-label', 'Remove from list');
   remove.tabIndex = -1; // one Tab stop per row: Delete on the focused row does the same
+  const reveal = el('button', 'rv');
+  reveal.append(icon('folder'));
+  reveal.title = 'Show in Finder';
+  reveal.setAttribute('aria-label', 'Show in Finder');
+  reveal.tabIndex = -1; // one Tab stop per row: Return on the focused row does the same
   const head = el('div', 'h');
-  head.append(el('div', 'f'), remove);
+  head.append(el('div', 'f'), reveal, remove);
   row.append(head, el('progress', ''), el('div', 's'));
-  row.addEventListener('click', () => sb.send({ type: 'revealDownload', id }));
+  row.tabIndex = 0;
+  reveal.addEventListener('click', (e) => { e.stopPropagation(); sb.send({ type: 'revealDownload', id }); });
   remove.addEventListener('click', (e) => { e.stopPropagation(); sb.send({ type: 'removeDownload', id }); });
   row.addEventListener('keydown', (e) => {
+    if (e.target === row && e.key === 'Enter' && !e.isComposing && !e.repeat) { e.preventDefault(); sb.send({ type: 'revealDownload', id }); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !remove.hidden) { e.preventDefault(); sb.send({ type: 'removeDownload', id }); }
   });
-  activatable(row);
   downloadRows.set(id, row);
   return row;
 }
@@ -198,12 +206,13 @@ const downloadStatus = (d: DownloadState): string =>
 function updateDownloadRow(row: HTMLElement, d: DownloadState): void {
   const name = row.querySelector('.f')!;
   if (name.textContent !== d.filename) name.textContent = d.filename;
-  row.title = d.state === 'completed' ? 'Show in Finder' : d.filename;
+  row.title = d.filename;
+  row.classList.toggle('running', d.state === 'progressing');
   const bar = row.querySelector('progress')!;
   bar.hidden = d.state !== 'progressing';
   row.querySelector<HTMLElement>('.x')!.hidden = d.state === 'progressing'; // a running download is cancelled from the page, not here
   if (d.total > 0) { bar.max = d.total; bar.value = d.received; } else bar.removeAttribute('value'); // size unknown: indeterminate
-  row.querySelector('.s')!.textContent = downloadStatus(d);
+  row.querySelector('.s')!.textContent = d.state === 'progressing' ? downloadProgressText(d.received, d.total) : downloadStatus(d);
 }
 
 function renderDownloads(list: DownloadState[]): void {

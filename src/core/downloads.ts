@@ -1,6 +1,8 @@
 import path from 'node:path';
 import type { DownloadState } from '../shared/types.ts';
 
+export { formatBytes, downloadProgressText } from './downloadText.ts'; // kept here too; the UI imports downloadText.ts (this file needs node:path)
+
 /** Downloads listed in the sidebar: each profile's newest of this app run (the list is not saved). */
 export const MAX_DOWNLOADS = 20;
 const MAX_NAME = 200;

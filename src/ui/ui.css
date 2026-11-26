@@ -115,17 +115,29 @@ body.ready .sec-a .ic { transition: transform .15s; } /* not on launch, when a r
 .dl:hover { background: rgba(255,255,255,.1); }
 .dl .h { display: flex; align-items: center; gap: 4px; }
 .dl .f { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dl .x { opacity: 0; border: 0; background: none; color: inherit; width: 20px; height: 20px; padding: 0; border-radius: 5px; flex: none; display: grid; place-items: center; }
+.dl .x, .dl .rv { opacity: 0; border: 0; background: none; color: inherit; width: 20px; height: 20px; padding: 0; border-radius: 5px; flex: none; display: grid; place-items: center; }
 .dl .x[hidden] { display: none; }
-.dl .x .ic { width: 12px; height: 12px; }
-.dl:hover .x, .dl:focus-visible .x { opacity: .7; }
-.dl .x:hover { background: rgba(127,127,127,.3); opacity: 1; }
+.dl .x .ic, .dl .rv .ic { width: 12px; height: 12px; }
+.dl:hover .x, .dl:focus-visible .x, .dl:hover .rv, .dl:focus-visible .rv { opacity: .7; }
+.dl .x:hover, .dl .rv:hover { background: rgba(127,127,127,.3); opacity: 1; }
 .dl .s { font-size: 12px; opacity: .8; }
 .dl .s:empty { display: none; }
 .dl progress { display: block; width: 100%; height: 4px; margin-top: 4px; appearance: none; border: 0; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; }
 .dl progress::-webkit-progress-bar { background: transparent; }
 .dl progress::-webkit-progress-value { background: #fff; border-radius: 2px; }
 .dl progress[hidden] { display: none; }
+.dl.running { background: rgba(255,255,255,.12); }
+.dl.running .f { font-weight: 600; }
+.dl.running .s { display: block; opacity: .9; }
+.dl progress::-webkit-progress-value, .dl progress:indeterminate {
+  background-image: linear-gradient(45deg, rgba(0,0,0,.18) 25%, transparent 25%, transparent 50%, rgba(0,0,0,.18) 50%, rgba(0,0,0,.18) 75%, transparent 75%);
+  background-size: 12px 12px; animation: dl-stripes .8s linear infinite;
+}
+.dl progress:indeterminate { background-color: #fff; }
+@keyframes dl-stripes { to { background-position: 12px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dl progress::-webkit-progress-value, .dl progress:indeterminate { animation: none; }
+}
 
 /* Bottom profile bar: always visible, also the window's drag handle */
 #bar { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bar-h); display: flex; align-items: center; gap: 6px; padding: 0 8px; -webkit-app-region: drag; }

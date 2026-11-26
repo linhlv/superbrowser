@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { downloadsOf, recordDownload, removeDownload, safeFilename, uniqueDownloadPath, MAX_DOWNLOADS } from './downloads.ts';
+import { downloadProgressText, formatBytes, downloadsOf, recordDownload, removeDownload, safeFilename, uniqueDownloadPath, MAX_DOWNLOADS } from './downloads.ts';
 import type { DownloadState } from '../shared/types.ts';
 
 const DIR = '/Users/me/Downloads';
@@ -96,4 +96,17 @@ test('removeDownload: drops a finished download, keeps a running one, never muta
   assert.equal(removeDownload(list, 'b'), list, 'still downloading: kept');
   assert.equal(removeDownload(list, 'nope'), list, 'unknown id: unchanged');
   assert.equal(list.length, 4);
+});
+
+test('formatBytes: B, KB, MB, GB with one decimal from KB up', () => {
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(999), '999 B');
+  assert.equal(formatBytes(1536), '1.5 KB');
+  assert.equal(formatBytes(12.3 * 1024 * 1024), '12.3 MB');
+  assert.equal(formatBytes(40 * 1024 * 1024), '40 MB'); // a trailing .0 is dropped
+  assert.equal(formatBytes(2.25 * 1024 ** 3), '2.3 GB');
+});
+test('downloadProgressText: "x of y", or just x when the size is unknown', () => {
+  assert.equal(downloadProgressText(12.3 * 1024 * 1024, 40 * 1024 * 1024), '12.3 MB of 40 MB');
+  assert.equal(downloadProgressText(1536, 0), '1.5 KB');
 });
