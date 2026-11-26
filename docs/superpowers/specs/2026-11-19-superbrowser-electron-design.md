@@ -94,8 +94,10 @@ A spike (Electron 45.3.4, Chromium 156; scratchpad, not in the repo) showed:
 - **Spaces** (several tab lists inside one profile) — the user said not needed.
 - **Passkeys.** Deferred (see "Passkeys — later"). Sign in with password + 2-step
   code, or avoid sign-in entirely via login import.
-- **Password autofill / any password manager.** The user copies from the macOS
-  Passwords app.
+- ~~**Password autofill / any password manager.** The user copies from the macOS
+  Passwords app.~~ Reversed at the user's request: a per-profile password manager
+  (save on sign-in, fill from a menu) is specified in
+  `2026-11-26-passwords-pdf-downloads-design.md`.
 - **Chrome extensions** (Claude, vidIQ, Obsidian Web Clipper, BrowserSkill,
   Chrome Remote Desktop, Adobe Acrobat…). Chrome stays installed for anything
   that needs them.

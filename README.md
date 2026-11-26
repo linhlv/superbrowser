@@ -103,10 +103,19 @@ The sidebar's Downloads list shows only the shown profile's downloads, so other 
 
 Sites ask before using the camera, microphone, screen sharing, notifications, location or the clipboard. The answer is per profile and per site. Allow with "Remember for this site" is saved. Block lasts until you quit.
 
+## Passwords
+
+Superbrowser can remember the passwords you sign in with, separately for each profile. A login saved in one profile is never offered, filled or listed in another.
+
+- When you sign in on a site and the sign-in works (the login form doesn't come back), a sheet asks "Save password for example.com?" with the username, and the profile when it isn't the shown one. **Save** (Return) stores it, **Never for This Site** stops asking there, **Not Now** (Esc) does nothing. Signing in with a new password for a saved username asks "Update password for example.com?". A wrong password that brings the login form back is not offered. A sign-in popup that closes itself ("Sign in with Microsoft") asks on the main window.
+- Click into a login field on a site with saved logins: a menu under the field lists the usernames (the last used first) and **Manage Passwords…**. Choosing one fills the username and password. The form is never submitted for you. Right-click a field for the same logins under **Fill Login**.
+- A login is saved for the exact site address (`https://www.example.com` and `https://example.com` are different sites) and only offered there. A login form inside an embedded frame counts as the frame's own site.
+- Passwords are encrypted with a key Superbrowser keeps in your login keychain ("Superbrowser Safe Storage"). After an update or rebuild macOS may ask once whether Superbrowser can use it: click **Always Allow**. This is Superbrowser's own item, unlike Chrome's "Chrome Safe Storage", where you click **Allow**. If the key can't be used, nothing is saved and no sheet appears.
+- Logins are stored in `Profiles/<profile>/logins.json` in Superbrowser's data folder. Chrome's saved passwords are not imported.
+
 ## Known limits
 
 - **No passkeys.** A passkey request fails at once, so sites offer another way. Use password + 2-step code, or import logins from Chrome.
-- **No password autofill.** Copy passwords from the macOS Passwords app.
 - **Bookmarks and history import is one-way and add-only.** Later changes in Chrome don't carry over, and Superbrowser keeps 90 days of history. Deleting in Superbrowser never touches Chrome.
 - **No Chrome extensions.** Use **Open This Profile in Chrome** for anything that needs one.
 - **claude.ai needs a fresh login.** Its login is tied to the device and doesn't import.
@@ -189,7 +198,7 @@ Walk this list on the installed app after a change that affects it.
     - A link: Open Link in New Tab, Copy Link Address.
     - An image: Copy Image, and Save Image As…, which saves to Downloads.
     - Selected text: Copy, Search Google for "…".
-    - A text field: Cut, Copy, Paste, Select All.
+    - A text field: Cut, Copy, Paste, Select All. On a site with saved logins, **Fill Login** first, listing them.
     - Inspect opens DevTools at the element.
 37. Download a PDF twice. Both appear in the sidebar's Downloads list, and `~/Downloads` has `x.pdf` and `x (1).pdf`. A "Downloaded x.pdf" notification appears. Clicking a row does nothing; its folder button (or Return on the focused row) shows the file in Finder. A running download's row is tinted, its name bold, its bar striped and moving, with "… MB of … MB". While a download runs its row has no ×; once done, hovering shows one, and clicking it removes the row (the file stays in `~/Downloads`). ⌃2 shows another profile: its Downloads list doesn't show `x.pdf`.
 38. A PDF link (for example https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf) opens in the tab with Chromium's PDF viewer, and the address bar and History show its URL. Its download button saves into Downloads, and the row appears in the profile's Downloads list. ⌘P prints it and ⌘F finds text in it.
@@ -219,6 +228,17 @@ Walk this list on the installed app after a change that affects it.
 56. With three pins, drag the last tile to the front: the others slide aside, ⌥⌘1 now opens it, the click that ends the drag doesn't open the pin, and a relaunch keeps the order. Hide the profile of a middle pin, reorder the others, then show it again: its pin is back in its old place.
 57. Open Teams (teams.cloud.microsoft): click its search box at the top of the page; it takes the click and the text cursor. Double-clicking anywhere in Teams' header selects text or does nothing; it never zooms or moves the window. The toolbar strip, the sidebar's top and the bottom bar still drag the window.
 
+**Passwords**
+
+58. Sign in on https://the-internet.herokuapp.com/login (tomsmith / SuperSecretPassword!). The "Save password for the-internet.herokuapp.com?" sheet appears with "tomsmith"; **Save** stores it.
+59. Sign in there with a wrong password: the page shows its error and no sheet appears.
+60. Log out and click the username field: a menu under the field lists `tomsmith` and **Manage Passwords…**. Choosing `tomsmith` fills both fields and nothing is submitted. Right-click the field: **Fill Login ▸ tomsmith** does the same.
+61. On another site, choose **Never for This Site**: signing in there again shows no sheet.
+62. Sign in with a changed password for a saved username: the sheet says "Update password for …?".
+63. In another profile, the same login page shows no menu and no Fill Login.
+64. A "Sign in with Microsoft/Google" popup that closes itself after the sign-in: the sheet appears on the main window and names the popup's site.
+65. In the login page's DevTools console run `setTimeout(() => location = 'https://example.com', 3000)`, click the username field at once, and choose the login from the menu after example.com has loaded: nothing fills, and the log says the frame now shows another site. In the console, `window` has no Superbrowser or IPC global.
+
 ## Privacy
 
-Superbrowser talks only to the sites you open. It reads Chrome's profile list and, when you import, copies of a profile's cookie database, bookmarks and history files, and (for logins only) the "Chrome Safe Storage" Keychain item. It never writes to Chrome's data.
+Superbrowser talks only to the sites you open. It reads Chrome's profile list and, when you import, copies of a profile's cookie database, bookmarks and history files, and (for logins only) the "Chrome Safe Storage" Keychain item. It never writes to Chrome's data. Passwords you save stay on this Mac, encrypted, in the profile they were saved in.

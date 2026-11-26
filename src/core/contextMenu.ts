@@ -2,15 +2,19 @@
 export type MenuParams = {
   linkURL: string; srcURL: string; mediaType: string; selectionText: string; isEditable: boolean;
   editFlags: { canCut: boolean; canCopy: boolean; canPaste: boolean; canSelectAll: boolean };
+  /** Usernames saved for the clicked frame's origin in this profile (most recently used first). */
+  fillLogins: string[];
 };
 export type MenuItemSpec =
   | { id: 'openLinkInNewTab' | 'copyLink' | 'copyImage' | 'saveImage' | 'cut' | 'copy' | 'paste' | 'selectAll' | 'searchSelection' | 'inspect'; label: string }
+  | { id: 'fillLogin'; label: string; usernames: string[] }
   | { id: 'separator' };
 
 const SEARCH_LABEL_CHARS = 30;
 
 /**
- * A page's right-click menu, Chrome-like: link, image, then edit or selection items, Inspect last.
+ * A page's right-click menu, Chrome-like: link, image, then Fill Login (an editable field on a page with saved
+ * logins), edit or selection items, Inspect last.
  * Groups are separated by one separator; empty groups leave none behind.
  */
 export function contextMenuSpec(p: MenuParams): MenuItemSpec[] {
@@ -24,6 +28,7 @@ export function contextMenuSpec(p: MenuParams): MenuItemSpec[] {
   const selection = p.selectionText.trim().replace(/\s+/g, ' ');
   const search: MenuItemSpec[] = selection ? [{ id: 'searchSelection', label: `Search Google for “${truncate(selection)}”` }] : [];
   if (p.isEditable) {
+    if (p.fillLogins.length > 0) groups.push([{ id: 'fillLogin', label: 'Fill Login', usernames: p.fillLogins.slice() }]);
     const f = p.editFlags;
     const edit: MenuItemSpec[] = [];
     if (f.canCut) edit.push({ id: 'cut', label: 'Cut' });

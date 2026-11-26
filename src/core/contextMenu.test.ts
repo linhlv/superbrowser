@@ -4,7 +4,7 @@ import { contextMenuSpec, type MenuItemSpec, type MenuParams } from './contextMe
 
 const noEdit = { canCut: false, canCopy: false, canPaste: false, canSelectAll: false };
 const params = (p: Partial<MenuParams>): MenuParams =>
-  ({ linkURL: '', srcURL: '', mediaType: 'none', selectionText: '', isEditable: false, editFlags: noEdit, ...p });
+  ({ linkURL: '', srcURL: '', mediaType: 'none', selectionText: '', isEditable: false, editFlags: noEdit, fillLogins: [], ...p });
 const ids = (spec: MenuItemSpec[]) => spec.map((i) => i.id);
 
 /** No separator first, last or twice in a row. */
@@ -77,4 +77,23 @@ test('contextMenuSpec: empty editable field → only what editFlags allow', () =
   const none = contextMenuSpec(params({ isEditable: true }));
   assert.deepEqual(ids(none), ['inspect']);
   assertSeparators(none);
+});
+
+test('contextMenuSpec: an editable field with saved logins → Fill Login group first, then the edit group', () => {
+  const spec = contextMenuSpec(params({
+    isEditable: true, fillLogins: ['a@x.test', 'b@x.test'],
+    editFlags: { ...noEdit, canPaste: true, canSelectAll: true },
+  }));
+  assert.deepEqual(spec.slice(0, 2), [
+    { id: 'fillLogin', label: 'Fill Login', usernames: ['a@x.test', 'b@x.test'] },
+    { id: 'separator' },
+  ]);
+  assert.deepEqual(ids(spec), ['fillLogin', 'separator', 'paste', 'selectAll', 'separator', 'inspect']);
+  assertSeparators(spec);
+});
+
+test('contextMenuSpec: no Fill Login without saved logins or outside an editable field', () => {
+  const edit = { ...noEdit, canPaste: true };
+  assert.ok(!ids(contextMenuSpec(params({ isEditable: true, fillLogins: [], editFlags: edit }))).includes('fillLogin'));
+  assert.ok(!ids(contextMenuSpec(params({ isEditable: false, fillLogins: ['a@x.test'], selectionText: 'hi' }))).includes('fillLogin'));
 });

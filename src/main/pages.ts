@@ -4,6 +4,7 @@ import {
 import { toNavigableUrl } from '../core/address.ts';
 import { contextMenuSpec, type MenuItemSpec } from '../core/contextMenu.ts';
 import { isOpenableLink, popupTitle, popupWindowOptions, windowOpenTarget } from '../core/tabs.ts';
+import { fillMenuItems, wirePasswords } from './passwords.ts';
 import { openAppLink } from './sessions.ts';
 
 /** What a page (a tab's or a popup's) needs from the app. */
@@ -18,6 +19,9 @@ export type PageHost = {
 /** ERR_ABORTED: a redirect or a newer navigation superseded this one — not a failure. */
 export const ERR_ABORTED = -3;
 
+/** Where a page's view sits in its window, and whether it is a popup (its own window) rather than a tab. */
+export type PageSite = { offset: () => { x: number; y: number }; isPopup: boolean };
+
 /** Every open popup window (pages' small windows), so menu shortcuts can act on a focused one. */
 const popups = new WeakSet<BaseWindow>();
 
@@ -28,9 +32,12 @@ export function isPopupWindow(win: BaseWindow): boolean {
 /**
  * Where a profile page's new windows and right-clicks go. Everything it opens stays in profile `dir`:
  * links become tabs after `tabId` (the page's tab, or for a popup the tab that opened it), popups are
- * windows in the same partition and are wired the same way.
+ * windows in the same partition and are wired the same way. Logins are saved and filled in `dir` only (`wirePasswords`).
  */
-export function wirePage(wc: WebContents, dir: string, tabId: number | null, menuWindow: () => BaseWindow | null, host: PageHost): void {
+export function wirePage(
+  wc: WebContents, dir: string, tabId: number | null, menuWindow: () => BaseWindow | null, host: PageHost, page: PageSite,
+): void {
+  wirePasswords(wc, dir, menuWindow, page.offset, page.isPopup);
   wc.setWindowOpenHandler((details) => {
     const target = windowOpenTarget(details);
     if (target.kind === 'popup') return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions(dir) };
@@ -41,7 +48,10 @@ export function wirePage(wc: WebContents, dir: string, tabId: number | null, men
   });
   wc.on('did-create-window', (popup, details) => wirePopup(popup, details.url, dir, tabId, host));
   wc.on('context-menu', (_e, params) => {
-    const template = contextMenuSpec(params).map((item) => menuItem(item, wc, params, dir, tabId, host));
+    // Logins saved for the right-clicked frame's own origin (an iframe's, not the page's).
+    const fill = params.isEditable && params.frame ? fillMenuItems(wc, dir, params.frame) : [];
+    const spec = contextMenuSpec({ ...params, fillLogins: fill.map((i) => i.label ?? '') });
+    const template = spec.map((item) => (item.id === 'fillLogin' ? { label: item.label, submenu: fill } : menuItem(item, wc, params, dir, tabId, host)));
     const window = menuWindow();
     Menu.buildFromTemplate(template).popup(window ? { window } : {});
   });
@@ -69,7 +79,7 @@ export function wirePage(wc: WebContents, dir: string, tabId: number | null, men
 function wirePopup(popup: BrowserWindow, url: string, dir: string, tabId: number | null, host: PageHost): void {
   popups.add(popup);
   const wc = popup.webContents;
-  wirePage(wc, dir, tabId, () => (popup.isDestroyed() ? null : popup), host);
+  wirePage(wc, dir, tabId, () => (popup.isDestroyed() ? null : popup), host, { offset: () => ({ x: 0, y: 0 }), isPopup: true });
   let pageTitle = '';
   const retitle = () => {
     if (!popup.isDestroyed()) popup.setTitle(popupTitle(wc.getURL() || url, pageTitle, host.profileName(dir)));
@@ -90,7 +100,7 @@ function wirePopup(popup: BrowserWindow, url: string, dir: string, tabId: number
   });
 }
 
-function menuItem(item: MenuItemSpec, wc: WebContents, p: ContextMenuParams, dir: string, tabId: number | null, host: PageHost): MenuItemConstructorOptions {
+function menuItem(item: Exclude<MenuItemSpec, { id: 'fillLogin' }>, wc: WebContents, p: ContextMenuParams, dir: string, tabId: number | null, host: PageHost): MenuItemConstructorOptions {
   if (item.id === 'separator') return { type: 'separator' };
   const click = (): void => {
     switch (item.id) {

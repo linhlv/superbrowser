@@ -433,7 +433,13 @@ export class TabManager {
 
   private wire(view: WebContentsView, dir: string, id: number): void {
     const wc = view.webContents;
-    wirePage(wc, dir, id, () => (this.win.isDestroyed() ? null : this.win), this.pageHost);
+    wirePage(wc, dir, id, () => (this.win.isDestroyed() ? null : this.win), this.pageHost, {
+      offset: () => {
+        const { x, y } = view.getBounds();
+        return { x, y };
+      },
+      isPopup: false,
+    });
     // A closed tab's id can come back (reopen) with a new view; ignore events from the old one.
     const current = () => this.views.get(id) === view;
     const patch = (p: Partial<Pick<TabRecord, 'url' | 'title'>>) => {

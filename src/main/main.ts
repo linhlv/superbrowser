@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, Menu, Notification, type WebContents, type WebContentsView } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, Notification, safeStorage, type WebContents, type WebContentsView } from 'electron';
 import { isWebUrl, toNavigableUrl } from '../core/address.ts';
 import {
   addBookmark, addFolder, findByUrl, findNode, flattenBookmarks, folderChoices, moveNode, removeByUrl, removeNode, renameNode, type BookmarkTree,
@@ -28,7 +28,9 @@ import { ImportFlow } from './importFlow.ts';
 import { HistoryRecorder } from './historyRecorder.ts';
 import { Library } from './library.ts';
 import { buildAddProfileMenu, buildLibraryMenu, buildMenu, buildPinMenu, buildTabMenu, type MenuContext } from './menu.ts';
+import { Logins, type LoginCrypto } from './logins.ts';
 import { isPopupWindow } from './pages.ts';
+import { configurePasswords } from './passwords.ts';
 import { ProfileManager } from './profileManager.ts';
 import { configureSessions, removeListedDownload, revealDownload } from './sessions.ts';
 import { TabManager } from './tabManager.ts';
@@ -166,6 +168,24 @@ function start(): void {
       toUi(IPC.libraryChanged);
       pushState();
     };
+
+    // Saved logins: passwords only ever stored encrypted by safeStorage (the Keychain); no plaintext fallback.
+    const loginCrypto: LoginCrypto = {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
+      decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64')),
+    };
+    if (!safeStorage.isEncryptionAvailable()) log('safeStorage encryption is not available: logins will not be saved');
+    configurePasswords({
+      log,
+      logins: new Logins(app.getPath('userData'), log, loginCrypto),
+      mainWindow: () => win,
+      // `tabs` is created below; pages (and so login messages) only exist once it has made a tab.
+      shownProfile: () => tabs.snapshot().dir || null,
+      profileName,
+      showPasswords: () => log('Show Passwords: the Passwords section is not there yet'),
+      loginsChanged: libraryChanged,
+    });
 
     const tabs: TabManager = new TabManager(window, () => {
       // Merge so tabs of profiles not loaded this run (hidden ones) are kept. Saved only when something saved

@@ -108,7 +108,8 @@ function originOf(url: string): string | null {
 
 /**
  * For every view showing a profile's pages (popups get the same via `popupWindowOptions`). `nodeIntegrationInSubFrames`
- * only makes the session's frame preload (passkey fail-fast) run in iframes too; sandboxed, so pages still get no Node.
+ * only makes the session's frame preload (passkey fail-fast, Chrome identity, the login watcher) run in iframes too, so
+ * an iframe's login form reports from its own origin; sandboxed, so pages still get no Node.
  */
 export function pageWebPreferences(dir: string): WebPreferences {
   return { session: profileSession(dir), ...PAGE_WEB_PREFERENCES };
