@@ -1,6 +1,6 @@
 # Saved passwords, PDF viewing, downloads row buttons — design
 
-Date: 2026-11-26. Status: draft for approval.
+Date: 2026-11-26. Status: approved; implemented 2026-11-26.
 
 Three independent changes, in the order they should ship: downloads row (small), PDF viewing (small),
 saved passwords (the project).
@@ -201,3 +201,16 @@ between profiles, public-suffix matching (`login.example.com` ↔ `example.com`)
 Exact CSS values and the stripe animation; the folder icon's drawing; how SPA "forms" are grouped; menu placement
 of "Show Passwords"; how the save sheet queues with permission sheets (sharing `PromptQueue` or a second queue);
 fixes needed for the PDF viewer's internal frames.
+
+## Deviations during execution
+
+- **PDF viewing:** the cause analysis above was wrong. Electron 45 already shows PDF links in Chromium's viewer;
+  `plugins: true` in `PAGE_WEB_PREFERENCES` is kept as explicit and harmless.
+- The login watcher lives in `src/preload/parts/logins.ts` (bundled into the frame preload), and `formatBytes` in
+  `src/core/downloadText.ts`.
+- **Save sheets from popups:** a sheet shown on a sign-in popup that closes under it (ended without an answer) is
+  shown again on the main window, still naming the popup's site. Closing a popup offers nothing when its last
+  document still reported the login form for the pending origin (a failed in-page sign-in).
+- **Delete asks first:** the Passwords section's Delete (menu or forward-Delete key; Backspace does nothing)
+  shows a confirm sheet naming the site and username, Cancel the default.
+- At most one save sheet per page waits or shows at a time.
