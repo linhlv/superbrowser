@@ -106,6 +106,12 @@ test('formatBytes: B, KB, MB, GB with one decimal from KB up', () => {
   assert.equal(formatBytes(40 * 1024 * 1024), '40 MB'); // a trailing .0 is dropped
   assert.equal(formatBytes(2.25 * 1024 ** 3), '2.3 GB');
 });
+test('formatBytes: a value that rounds up to 1024 moves to the next unit', () => {
+  assert.equal(formatBytes(1048575), '1 MB');
+  assert.equal(formatBytes(1073741000), '1 GB');
+  assert.equal(formatBytes(1023.6), '1 KB');
+  assert.equal(formatBytes(1024 ** 4), '1024 GB'); // GB is the largest unit
+});
 test('downloadProgressText: "x of y", or just x when the size is unknown', () => {
   assert.equal(downloadProgressText(12.3 * 1024 * 1024, 40 * 1024 * 1024), '12.3 MB of 40 MB');
   assert.equal(downloadProgressText(1536, 0), '1.5 KB');

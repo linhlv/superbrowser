@@ -152,13 +152,21 @@ export class Logins {
       }
       return emptyLoginStore();
     }
+    let raw: unknown;
     try {
-      return decodeLoginStore(JSON.parse(text));
+      raw = JSON.parse(text);
     } catch {
       this.log(`Corrupt ${file}, set aside`);
       setAside();
       return emptyLoginStore();
     }
+    // A newer app's store is kept whole, not decoded and rewritten as version 1.
+    if (typeof raw === 'object' && raw !== null && 'version' in raw && raw.version !== 1) {
+      this.log(`${file} has unknown version ${JSON.stringify(raw.version)}, set aside`);
+      setAside();
+      return emptyLoginStore();
+    }
+    return decodeLoginStore(raw);
   }
 }
 

@@ -1,10 +1,11 @@
 /** 1536 → '1.5 KB': 1024 base, one decimal from KB up, a trailing .0 dropped. */
 export function formatBytes(n: number): string {
-  if (n < 1024) return `${Math.round(n)} B`;
+  if (Math.round(n) < 1024) return `${Math.round(n)} B`;
   const units = ['KB', 'MB', 'GB'];
   let v = n / 1024;
   let i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  // Compared as shown (one decimal), so 1048575 B reads "1 MB", not "1024 KB".
+  while (Number(v.toFixed(1)) >= 1024 && i < units.length - 1) { v /= 1024; i++; }
   return `${v.toFixed(1).replace(/\.0$/, '')} ${units[i]}`;
 }
 

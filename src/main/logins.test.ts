@@ -57,6 +57,28 @@ test('corrupt file is set aside and saving still works', () => {
   assert.equal(logins.list('Default').length, 1);
 });
 
+test('a store from a future version is set aside, not decoded and rewritten', () => {
+  const { base, logins } = setup();
+  const f = file(base, 'Default');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const future = JSON.stringify({ version: 2, logins: [{ id: 'x', origin: O, username: 'ann', password: 'E:cHc=', created: 1, lastUsed: 1 }], never: [] });
+  fs.writeFileSync(f, future);
+  assert.deepEqual(logins.list('Default'), []);
+  const aside = fs.readdirSync(path.dirname(f)).filter((n) => n.startsWith('logins.json.corrupt-'));
+  assert.equal(aside.length, 1);
+  assert.equal(fs.readFileSync(path.join(path.dirname(f), aside[0]!), 'utf8'), future);
+  assert.equal(logins.save('Default', O, 'bob', 'pw'), true);
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).version, 1);
+});
+
+test('a store without a version field still loads', () => {
+  const { base, logins } = setup();
+  const f = file(base, 'Default');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ logins: [{ id: 'x', origin: O, username: 'ann', password: 'E:cHc=', created: 1, lastUsed: 1 }] }));
+  assert.deepEqual(logins.list('Default').map((r) => r.username), ['ann']);
+});
+
 test('a bad entry is dropped, the good one survives an unrelated save', () => {
   const { base, logins } = setup();
   fs.mkdirSync(path.dirname(file(base, 'Default')), { recursive: true });
