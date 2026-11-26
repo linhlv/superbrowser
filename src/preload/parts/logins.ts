@@ -65,12 +65,18 @@ function formOf(field: HTMLInputElement): Element | null {
   return up.find(hasSubmit) ?? up.find(hasOtherEntry) ?? field.parentElement;
 }
 
-/** The form a clicked control belongs to: its <form>, else its nearest ancestor holding an input. */
+/**
+ * The form a clicked submit-like control belongs to: its <form>, else the nearest of its MAX_FORM_DEPTH ancestors
+ * holding a visible password input. Without one, the nearest holding any input, which can then only be a
+ * username-first step (no visible password in reach, so nothing typed into a password field elsewhere is sent).
+ */
 function formOfControl(control: Element): Element | null {
   const form = control.closest('form');
   if (form) return form;
-  for (let el = control.parentElement; el; el = el.parentElement) if (el.querySelector('input')) return el;
-  return null;
+  const up = ancestors(control);
+  const hasPassword = (el: Element) =>
+    Array.from(el.querySelectorAll('input[type=password]')).some((input) => input instanceof HTMLInputElement && visible(input));
+  return up.find(hasPassword) ?? up.find((el) => el.querySelector('input') !== null) ?? null;
 }
 
 function readForm(container: Element): Form {

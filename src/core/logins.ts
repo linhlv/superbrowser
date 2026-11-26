@@ -119,7 +119,8 @@ export function parseSubmitted(raw: unknown): { username: string; password: stri
   const { username, password } = raw;
   if (typeof username !== 'string' || typeof password !== 'string') return null;
   if (username.length > MAX_USERNAME || password.length === 0 || password.length > MAX_PASSWORD) return null;
-  return { username, password };
+  // The username is shown on the save sheet: no control characters or line separators, so no fake extra lines.
+  return { username: username.replace(/[\p{Cc}\u2028\u2029]/gu, ''), password };
 }
 
 export function parseFieldRect(raw: unknown): FieldRect | null {

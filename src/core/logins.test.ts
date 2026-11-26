@@ -84,6 +84,13 @@ test('parseSubmitted', () => {
   assert.equal(parseSubmitted('x'), null);
 });
 
+test('parseSubmitted strips control characters and line separators from the username', () => {
+  // A page must not be able to fake a second line (the profile) on the save sheet.
+  assert.deepEqual(parseSubmitted({ username: 'me@x.com\nProfile: Work', password: 'p' }), { username: 'me@x.comProfile: Work', password: 'p' });
+  assert.deepEqual(parseSubmitted({ username: 'a\r\tb\u0000c\u007fd\u0085e\u2028f\u2029g', password: 'p' }), { username: 'abcdefg', password: 'p' });
+  assert.deepEqual(parseSubmitted({ username: 'ann ö 😀', password: 'p' }), { username: 'ann ö 😀', password: 'p' });
+});
+
 test('parseFieldRect', () => {
   assert.deepEqual(parseFieldRect({ x: 1, y: -2, width: 10, height: 0, z: 1 }), { x: 1, y: -2, width: 10, height: 0 });
   assert.equal(parseFieldRect({ x: NaN, y: 0, width: 1, height: 1 }), null);
