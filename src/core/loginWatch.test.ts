@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSubmitControl, isTextEntry, isVisibleBox, submittedUsername } from './loginWatch.ts';
+import { isPrimaryClick, isSubmitControl, isTextEntry, isVisibleBox, submittedUsername } from './loginWatch.ts';
 
 const ctl = (over: Partial<Parameters<typeof isSubmitControl>[0]> = {}) =>
   ({ tag: 'button', type: 'submit', role: '', label: 'Sign in', ...over });
@@ -52,4 +52,11 @@ test('isVisibleBox: laid out, non-zero size, not visibility:hidden', () => {
 test('isTextEntry: text-like and password inputs', () => {
   for (const type of ['text', 'email', 'tel', '', 'TEXT', 'password']) assert.equal(isTextEntry(type), true, type);
   for (const type of ['hidden', 'checkbox', 'submit', 'search', 'number', 'radio']) assert.equal(isTextEntry(type), false, type);
+});
+
+test('isPrimaryClick: left button without ⌃ (⌃-click is a context click on macOS)', () => {
+  assert.equal(isPrimaryClick({ button: 0, ctrlKey: false }), true);
+  assert.equal(isPrimaryClick({ button: 0, ctrlKey: true }), false);
+  assert.equal(isPrimaryClick({ button: 2, ctrlKey: false }), false);
+  assert.equal(isPrimaryClick({ button: 1, ctrlKey: false }), false);
 });

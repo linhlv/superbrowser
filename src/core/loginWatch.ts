@@ -35,3 +35,8 @@ const TEXT_ENTRY = new Set(['text', 'email', 'tel', '', 'password']);
 export function isTextEntry(type: string): boolean {
   return TEXT_ENTRY.has(type.toLowerCase());
 }
+
+/** A plain left click: not another button, and not ⌃-click (a context click on macOS). Only these open the login picker. */
+export function isPrimaryClick(e: { button: number; ctrlKey: boolean }): boolean {
+  return e.button === 0 && !e.ctrlKey;
+}

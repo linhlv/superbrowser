@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron';
 import { fieldRole, findLoginFields, findUsernameOnly, type FieldInfo } from '../../core/loginForm.ts';
-import { isSubmitControl, isTextEntry, isVisibleBox, submittedUsername, type ControlInfo } from '../../core/loginWatch.ts';
+import { isPrimaryClick, isSubmitControl, isTextEntry, isVisibleBox, submittedUsername, type ControlInfo } from '../../core/loginWatch.ts';
 import { SPA_SUCCESS_MS } from '../../core/pendingSave.ts';
 import { PAGE_IPC } from '../../shared/types.ts';
 
@@ -136,7 +136,7 @@ function submitted(container: Element): void {
   if (only !== null && form.inputs[only].value !== '') usernameFirst = form.inputs[only].value;
 }
 
-/** A trusted mousedown or ArrowDown on a login field: remember its form and tell main where the field is. */
+/** A trusted left mousedown or ArrowDown on a login field: remember its form and tell main where the field is. */
 function fieldClicked(input: HTMLInputElement): void {
   const container = formOf(input);
   if (!container) return;
@@ -229,7 +229,15 @@ export function watchLogins(): void {
 
   window.addEventListener('mousedown', guarded((e: MouseEvent) => {
     const input = origin(e);
-    if (input instanceof HTMLInputElement) fieldClicked(input);
+    if (input instanceof HTMLInputElement && isPrimaryClick(e)) fieldClicked(input);
+  }), capture);
+
+  // The context menu's Fill Login fills clickedForm: point it at the form under the menu (no picker), or at nothing.
+  window.addEventListener('contextmenu', guarded((e: MouseEvent) => {
+    clickedForm = null; // cleared first, so a throw below can't leave a stale form
+    const input = origin(e);
+    const container = input instanceof HTMLInputElement ? formOf(input) : null;
+    if (container) clickedForm = new WeakRef(container);
   }), capture);
 
   window.addEventListener('keydown', guarded((e: KeyboardEvent) => {
