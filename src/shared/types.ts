@@ -64,6 +64,7 @@ export type Section = 'bookmarks' | 'history';
 /** `open` is the section's state after the request; when open, the UI focuses its search. */
 export type PanelRequest = { panel: Section; open: boolean; highlight: number | null };
 export type FindResult = { active: number; matches: number };
+export type LoginRow = { id: string; origin: string; username: string; lastUsed: number };
 export const IPC = {
   state: 'ui:state', command: 'ui:command', focusAddress: 'ui:focus-address',
   findResult: 'ui:find-result', findFocus: 'ui:find-focus',
