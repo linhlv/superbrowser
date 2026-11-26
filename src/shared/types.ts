@@ -71,3 +71,11 @@ export const IPC = {
   library: 'ui:library', libraryChanged: 'ui:library-changed', panel: 'ui:panel', startRename: 'ui:start-rename',
   historyRecorded: 'ui:history-recorded', editProfileName: 'ui:edit-profile-name',
 } as const;
+/** Between the frame preload (src/preload/parts/logins.ts) and main. Main validates with core/logins.ts. */
+export const PAGE_IPC = {
+  loginSubmitted: 'page:login-submitted',   // { username: string; password: string }
+  loginSucceeded: 'page:login-succeeded',   // no payload
+  loginFormSeen: 'page:login-form-seen',    // no payload
+  loginFieldClicked: 'page:login-field-clicked', // FieldRect, CSS px in this frame's viewport
+  fillLogin: 'page:fill-login',             // main → frame: { username: string; password: string }
+} as const;
