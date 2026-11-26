@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSubmitControl, submittedUsername } from './loginWatch.ts';
+import { isSubmitControl, isTextEntry, isVisibleBox, submittedUsername } from './loginWatch.ts';
 
 const ctl = (over: Partial<Parameters<typeof isSubmitControl>[0]> = {}) =>
   ({ tag: 'button', type: 'submit', role: '', label: 'Sign in', ...over });
@@ -37,4 +37,19 @@ test('submittedUsername: field value, else remembered username-first value, else
   assert.equal(submittedUsername(null, 'bob'), 'bob');
   assert.equal(submittedUsername(null, null), '');
   assert.equal(submittedUsername('', null), '');
+});
+
+test('isVisibleBox: laid out, non-zero size, not visibility:hidden', () => {
+  const box = { boxes: 1, width: 200, height: 30, visibility: 'visible' };
+  assert.equal(isVisibleBox(box), true);
+  assert.equal(isVisibleBox({ ...box, boxes: 0 }), false); // display: none
+  assert.equal(isVisibleBox({ ...box, width: 0 }), false);
+  assert.equal(isVisibleBox({ ...box, height: 0 }), false);
+  assert.equal(isVisibleBox({ ...box, visibility: 'hidden' }), false);
+  assert.equal(isVisibleBox({ ...box, visibility: 'collapse' }), false); // same as hidden outside tables
+});
+
+test('isTextEntry: text-like and password inputs', () => {
+  for (const type of ['text', 'email', 'tel', '', 'TEXT', 'password']) assert.equal(isTextEntry(type), true, type);
+  for (const type of ['hidden', 'checkbox', 'submit', 'search', 'number', 'radio']) assert.equal(isTextEntry(type), false, type);
 });

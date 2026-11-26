@@ -20,3 +20,18 @@ export function isSubmitControl(control: ControlInfo): boolean {
 export function submittedUsername(fieldValue: string | null, remembered: string | null): string {
   return fieldValue || remembered || '';
 }
+
+/** A field's box: its client rect count, bounding size and computed `visibility`. */
+export type BoxInfo = { boxes: number; width: number; height: number; visibility: string };
+
+/** Visible to the user: laid out (fixed-position elements too), non-zero size, not `visibility: hidden`. */
+export function isVisibleBox(box: BoxInfo): boolean {
+  return box.boxes > 0 && box.width > 0 && box.height > 0 && box.visibility !== 'hidden' && box.visibility !== 'collapse';
+}
+
+const TEXT_ENTRY = new Set(['text', 'email', 'tel', '', 'password']);
+
+/** An input a user types a username or password into (by its `type`). */
+export function isTextEntry(type: string): boolean {
+  return TEXT_ENTRY.has(type.toLowerCase());
+}

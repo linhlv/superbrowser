@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron';
 import { fieldRole, findLoginFields, findUsernameOnly, type FieldInfo } from '../../core/loginForm.ts';
-import { isSubmitControl, submittedUsername } from '../../core/loginWatch.ts';
+import { isSubmitControl, isTextEntry, isVisibleBox, submittedUsername, type ControlInfo } from '../../core/loginWatch.ts';
 import { SPA_SUCCESS_MS } from '../../core/pendingSave.ts';
 import { PAGE_IPC } from '../../shared/types.ts';
 
@@ -13,7 +13,8 @@ import { PAGE_IPC } from '../../shared/types.ts';
 
 const FORM_SEEN_DELAY_MS = 300;
 const POLL_MS = 250;
-const BUTTONISH = 'button, [type=submit], [role=button]';
+const MAX_FORM_DEPTH = 10;
+const SUBMIT_CANDIDATE = 'button, input[type=submit], input[type=image], [role=button]';
 const CONTROL = 'button, input, [role=button]';
 
 type Form = { inputs: HTMLInputElement[]; fields: FieldInfo[] };
@@ -23,18 +24,45 @@ let usernameFirst: string | null = null; // this document's username-first step 
 let clickedForm: WeakRef<Element> | null = null; // the form of the last clicked login field, for fillLogin
 let stopPoll: (() => void) | null = null;
 
+// Not offsetParent: it is null for position: fixed, and login modals often are.
 function visible(el: HTMLElement): boolean {
-  if (el.offsetParent === null) return false;
   const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0;
+  return isVisibleBox({ boxes: el.getClientRects().length, width: r.width, height: r.height, visibility: getComputedStyle(el).visibility });
 }
 
-/** The <form> around a field, else its nearest ancestor that also contains a button. */
+function controlInfo(control: Element): ControlInfo {
+  return {
+    tag: control.tagName,
+    type: control instanceof HTMLButtonElement || control instanceof HTMLInputElement ? control.type : '',
+    role: control.getAttribute('role') ?? '',
+    label: [control instanceof HTMLInputElement ? control.value : (control.textContent ?? '').slice(0, 200),
+      control.getAttribute('aria-label'), control.getAttribute('title')].filter(Boolean).join(' ').slice(0, 200),
+  };
+}
+
+/** Up to MAX_FORM_DEPTH ancestors of `el`, nearest first, ending at document.body. */
+function ancestors(el: Element): Element[] {
+  const list: Element[] = [];
+  for (let up = el.parentElement; up && list.length < MAX_FORM_DEPTH; up = up.parentElement) {
+    list.push(up);
+    if (up === document.body) break;
+  }
+  return list;
+}
+
+/**
+ * The <form> around a field. Without one: the nearest ancestor holding a real submit control (an eye toggle beside
+ * the password doesn't count, so the password still groups with the username above it), else the nearest holding
+ * another visible text or password input, else the field's parent.
+ */
 function formOf(field: HTMLInputElement): Element | null {
   const form = field.closest('form');
   if (form) return form;
-  for (let el = field.parentElement; el; el = el.parentElement) if (el.querySelector(BUTTONISH)) return el;
-  return null;
+  const up = ancestors(field);
+  const hasSubmit = (el: Element) => Array.from(el.querySelectorAll(SUBMIT_CANDIDATE)).some((c) => isSubmitControl(controlInfo(c)));
+  const hasOtherEntry = (el: Element) =>
+    Array.from(el.querySelectorAll('input')).some((input) => input !== field && isTextEntry(input.type) && visible(input));
+  return up.find(hasSubmit) ?? up.find(hasOtherEntry) ?? field.parentElement;
 }
 
 /** The form a clicked control belongs to: its <form>, else its nearest ancestor holding an input. */
@@ -194,14 +222,7 @@ export function watchLogins(): void {
   window.addEventListener('click', guarded((e: MouseEvent) => {
     const control = origin(e)?.closest(CONTROL);
     if (!control) return;
-    const info = {
-      tag: control.tagName,
-      type: control instanceof HTMLButtonElement || control instanceof HTMLInputElement ? control.type : '',
-      role: control.getAttribute('role') ?? '',
-      label: [control instanceof HTMLInputElement ? control.value : control.textContent,
-        control.getAttribute('aria-label'), control.getAttribute('title')].filter(Boolean).join(' ').slice(0, 200),
-    };
-    if (!isSubmitControl(info)) return;
+    if (!isSubmitControl(controlInfo(control))) return;
     const container = formOfControl(control);
     if (container) submitted(container);
   }), capture);
