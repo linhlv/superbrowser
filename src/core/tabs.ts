@@ -94,8 +94,11 @@ export function fromSaved(saved: SavedTabs, nextId: () => number): ProfileTabs {
   return { tabs, activeId: active?.id ?? null, closed: [] };
 }
 
-/** What every view or window showing a profile's pages gets besides its session (see `pageWebPreferences`). */
-export const PAGE_WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegrationInSubFrames: true } as const;
+/**
+ * What every view or window showing a profile's pages gets besides its session (see `pageWebPreferences`).
+ * `plugins` lets Chromium's built-in PDF viewer run (a PDF opens in the tab, not a download).
+ */
+export const PAGE_WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegrationInSubFrames: true, plugins: true } as const;
 
 /**
  * A popup (`window.open` with features, e.g. "Sign in with Google") is a small window in the opener's

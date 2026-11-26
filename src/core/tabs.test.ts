@@ -159,7 +159,7 @@ test('popupWindowOptions: a popup opens in the opener profile session (Review Fo
   assert.deepEqual(o, {
     width: 520,
     height: 680,
-    webPreferences: { partition: 'persist:Profile 36', sandbox: true, contextIsolation: true, nodeIntegrationInSubFrames: true },
+    webPreferences: { partition: 'persist:Profile 36', sandbox: true, contextIsolation: true, nodeIntegrationInSubFrames: true, plugins: true },
   });
   assert.equal(popupWindowOptions('Default').webPreferences.partition, 'persist:Default');
 });
