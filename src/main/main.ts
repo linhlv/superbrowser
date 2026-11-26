@@ -184,7 +184,15 @@ function start(): void {
       // `tabs` is created below; pages (and so login messages) only exist once it has made a tab.
       shownProfile: () => tabs.snapshot().dir || null,
       profileName,
-      showPasswords: () => showPanel('passwords', 'show', null),
+      // The page's own profile, never whichever happens to be shown: switched to first if needed.
+      showPasswords: (dir) => {
+        if (shownDir() !== dir) tabs.showProfile(dir);
+        if (shownDir() !== dir) {
+          log(`not opening the passwords of ${dir}: its profile can't be shown`);
+          return;
+        }
+        showPanel('passwords', 'show', null);
+      },
       loginsChanged: libraryChanged,
     });
 

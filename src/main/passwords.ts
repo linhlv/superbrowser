@@ -3,7 +3,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { loginOrigin, parseFieldRect, parseSubmitted, type SaveDecision } from '../core/logins.ts';
-import { idleSave, SETTLE_MS, stepSave, type PendingLogin, type SaveEvent, type SaveState } from '../core/pendingSave.ts';
+import { idleSave, SAVE_WINDOW_MS, SETTLE_MS, stepSave, type PendingLogin, type SaveEvent, type SaveState } from '../core/pendingSave.ts';
 import { PAGE_IPC, type LoginRow } from '../shared/types.ts';
 import type { Logins } from './logins.ts';
 
@@ -16,8 +16,8 @@ export type PasswordsContext = {
   /** The profile whose tabs are on screen, if any. */
   shownProfile(): string | null;
   profileName(dir: string): string;
-  /** Opens the Passwords section ('show' mode). */
-  showPasswords(): void;
+  /** Shows profile `dir` if it isn't on screen, then opens its Passwords section ('show' mode). */
+  showPasswords(dir: string): void;
   /** A login was saved, used or a site marked Never: the UI refetches (libraryChanged). */
   loginsChanged(): void;
 };
@@ -49,6 +49,8 @@ export function wirePasswords(
   let settle: NodeJS.Timeout | null = null;
   /** At most one save sheet per page waits or shows at a time, so a page can't queue a pile of them. */
   let sheetQueued = false;
+  /** The origin whose login form this page's current document reported in its main frame; reset on navigation. */
+  let formOrigin: string | null = null;
 
   const clearSettle = (): void => {
     if (settle) clearTimeout(settle);
@@ -79,10 +81,22 @@ export function wirePasswords(
     }
   };
 
+  /** Whether the message came from the page's main frame; false when the frame is gone. */
+  const fromMainFrame = (e: IpcMainEvent): boolean => {
+    try {
+      return e.senderFrame !== null && e.senderFrame.parent === null;
+    } catch {
+      return false;
+    }
+  };
+
   wc.ipc.on(PAGE_IPC.loginSubmitted, (e, raw: unknown) => {
     const origin = senderOrigin(e);
     const submitted = parseSubmitted(raw);
     if (!origin || !submitted || !logins.canSave()) return;
+    // A subframe of another origin (an ad, a widget) can't cancel or replace the login held for this page.
+    const held = state.login;
+    if (held && held.origin !== origin && Date.now() - held.at <= SAVE_WINDOW_MS && !fromMainFrame(e)) return;
     let decision: SaveDecision;
     try {
       decision = logins.decision(dir, origin, submitted.username, submitted.password);
@@ -104,6 +118,7 @@ export function wirePasswords(
   });
   wc.ipc.on(PAGE_IPC.loginFormSeen, (e) => {
     const origin = senderOrigin(e);
+    if (origin && fromMainFrame(e)) formOrigin = origin;
     if (origin && logins.canSave() && origin === state.login?.origin) step({ kind: 'formSeen', origin });
   });
   wc.ipc.on(PAGE_IPC.loginFieldClicked, (e, raw: unknown) => {
@@ -118,7 +133,7 @@ export function wirePasswords(
     const menu = Menu.buildFromTemplate([
       ...items,
       { type: 'separator' },
-      { label: 'Manage Passwords…', click: () => ctx.showPasswords() },
+      { label: 'Manage Passwords…', click: () => ctx.showPasswords(dir) },
     ]);
     try {
       if (frame.parent) {
@@ -136,6 +151,7 @@ export function wirePasswords(
 
   wc.on('did-navigate', () => {
     clearSettle();
+    formOrigin = null;
     step({ kind: 'navigated' });
   });
   wc.on('did-stop-loading', () => {
@@ -145,10 +161,12 @@ export function wirePasswords(
       step({ kind: 'settled' });
     }, SETTLE_MS);
   });
-  // A sign-in popup that closes itself once done hands its login to the main window.
+  // A sign-in popup that closes itself once done hands its login to the main window, unless its last page still
+  // showed the login form (a failed sign-in that never navigated).
   wc.once('destroyed', () => {
     clearSettle();
-    step({ kind: 'closed', handOff: isPopup });
+    const formOnPage = formOrigin !== null && formOrigin === state.login?.origin;
+    step({ kind: 'closed', handOff: isPopup, formOnPage });
   });
 }
 
@@ -218,14 +236,18 @@ function fill(ctx: PasswordsContext, dir: string, frame: WebFrameMain, origin: s
   }
 }
 
-/** The Save password sheet: on `sheetWindow()` if it is still open, else on the main window. */
+/**
+ * The Save password sheet: on `sheetWindow()` if it is still open, else on the main window. A sheet on another window
+ * (a sign-in popup) that closes under it, ending it without an answer, is shown again on the main window.
+ */
 async function askToSave(ctx: PasswordsContext, dir: string, login: PendingLogin, sheetWindow: () => BaseWindow | null): Promise<void> {
   const { log, logins } = ctx;
   // Decided again now: an earlier sheet may have saved this login or marked the site Never.
   const decision = logins.decision(dir, login.origin, login.username, login.password);
   if (decision !== 'save' && decision !== 'update') return;
   const own = sheetWindow();
-  const window = own && !own.isDestroyed() ? own : ctx.mainWindow();
+  const main = ctx.mainWindow();
+  const window = own && !own.isDestroyed() ? own : main;
   if (!window || window.isDestroyed()) return;
   const host = new URL(login.origin).host;
   const name = ctx.profileName(dir);
@@ -239,6 +261,13 @@ async function askToSave(ctx: PasswordsContext, dir: string, login: PendingLogin
     defaultId: 0,
     cancelId: 2,
   });
+  // Save and Never are answers even if the window went away meanwhile; anything else from a window that closed
+  // (or a response out of range: the sheet was ended, not answered) asks again on the main window.
+  const answered = response === 0 || response === 1 || (response === 2 && !window.isDestroyed());
+  if (!answered && window !== main) {
+    log(`the save sheet for ${login.origin} closed with its window; asking on the main window`);
+    return askToSave(ctx, dir, login, () => main);
+  }
   try {
     if (response === 0) {
       if (!logins.save(dir, login.origin, login.username, login.password)) {

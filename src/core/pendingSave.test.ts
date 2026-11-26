@@ -88,8 +88,8 @@ test('settle after the window offers nothing', () => {
 
 test('popup close hands the login off; a plain close does not', () => {
   const l = login();
-  assert.equal(run([[{ kind: 'submitted', login: l }, 0], [{ kind: 'closed', handOff: true }, 100]]).offers[1], l);
-  const r = run([[{ kind: 'submitted', login: l }, 0], [{ kind: 'closed', handOff: false }, 100]]);
+  assert.equal(run([[{ kind: 'submitted', login: l }, 0], [{ kind: 'closed', handOff: true, formOnPage: false }, 100]]).offers[1], l);
+  const r = run([[{ kind: 'submitted', login: l }, 0], [{ kind: 'closed', handOff: false, formOnPage: false }, 100]]);
   assert.equal(r.offers[1], null);
   assert.deepEqual(r.state, idleSave);
 });
@@ -97,9 +97,26 @@ test('popup close hands the login off; a plain close does not', () => {
 test('hand-off is withheld when a login form was seen', () => {
   const { offers } = run([
     [{ kind: 'submitted', login: login() }, 0], [{ kind: 'navigated' }, 10],
-    [{ kind: 'formSeen', origin: 'https://a.example' }, 20], [{ kind: 'closed', handOff: true }, 30],
+    [{ kind: 'formSeen', origin: 'https://a.example' }, 20], [{ kind: 'closed', handOff: true, formOnPage: true }, 30],
   ]);
   assert.equal(offers[3], null);
+});
+
+test('popup failed SPA login then close: no offer', () => {
+  // The form was reported at document load, before the submit; the page never navigated.
+  const { state, offers } = run([
+    [{ kind: 'submitted', login: login() }, 0], [{ kind: 'closed', handOff: true, formOnPage: true }, 3000],
+  ]);
+  assert.equal(offers[1], null);
+  assert.deepEqual(state, idleSave);
+});
+
+test('popup that navigated away from its form, then closed, hands the login off', () => {
+  const l = login();
+  const { offers } = run([
+    [{ kind: 'submitted', login: l }, 0], [{ kind: 'navigated' }, 10], [{ kind: 'closed', handOff: true, formOnPage: false }, 3000],
+  ]);
+  assert.equal(offers[2], l);
 });
 
 test('a second submit replaces the first', () => {
@@ -114,7 +131,7 @@ test('a second submit replaces the first', () => {
 });
 
 test('without a pending login every other event is idle with no offer', () => {
-  for (const e of [{ kind: 'navigated' }, { kind: 'formSeen', origin: 'x' }, { kind: 'settled' }, { kind: 'succeeded' }, { kind: 'closed', handOff: true }] as SaveEvent[]) {
+  for (const e of [{ kind: 'navigated' }, { kind: 'formSeen', origin: 'x' }, { kind: 'settled' }, { kind: 'succeeded' }, { kind: 'closed', handOff: true, formOnPage: false }] as SaveEvent[]) {
     assert.deepEqual(stepSave(idleSave, e, 5), { state: idleSave, offer: null });
   }
 });

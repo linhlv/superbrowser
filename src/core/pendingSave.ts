@@ -13,7 +13,9 @@ export type SaveEvent =
   | { kind: 'formSeen'; origin: string }
   | { kind: 'settled' }
   | { kind: 'succeeded' }
-  | { kind: 'closed'; handOff: boolean };
+  /** The page closed. `handOff`: a sign-in popup, whose login goes to the main window. `formOnPage`: its last
+   *  document reported a login form for the pending origin (a failed in-page sign-in, even without a navigation). */
+  | { kind: 'closed'; handOff: boolean; formOnPage: boolean };
 
 export const idleSave: SaveState = { login: null, navigated: false, formSeen: false };
 
@@ -40,6 +42,6 @@ export function stepSave(state: SaveState, event: SaveEvent, now: number): Step 
       if (state.navigated) return { state, offer: null };
       return { state: idleSave, offer: login };
     case 'closed':
-      return { state: idleSave, offer: event.handOff && !state.formSeen ? login : null };
+      return { state: idleSave, offer: event.handOff && !state.formSeen && !event.formOnPage ? login : null };
   }
 }
