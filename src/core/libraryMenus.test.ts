@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookmarkMenuSpec, historyMenuSpec, type LibraryMenuItem } from './libraryMenus.ts';
+import { bookmarkMenuSpec, historyMenuSpec, loginMenuSpec, type LibraryMenuItem } from './libraryMenus.ts';
 import type { BookmarkNode } from '../shared/types.ts';
 
 const labels = (spec: LibraryMenuItem[]) => spec.map((i) => ('label' in i ? i.label : '—'));
@@ -27,4 +27,10 @@ test('history menu: Open in New Tab, Copy Link, Delete from History', () => {
   const spec = historyMenuSpec();
   assert.deepEqual(labels(spec), ['Open in New Tab', 'Copy Link', '—', 'Delete from History']);
   assert.deepEqual(spec.map((i) => i.id), ['openInNewTab', 'copyLink', 'separator', 'deleteFromHistory']);
+});
+
+test('login menu: Copy Username, Copy Password, Open Site, Delete', () => {
+  const spec = loginMenuSpec();
+  assert.deepEqual(labels(spec), ['Copy Username', 'Copy Password', 'Open Site', '—', 'Delete']);
+  assert.deepEqual(spec.map((i) => i.id), ['copyUsername', 'copyPassword', 'openSite', 'separator', 'deleteLogin']);
 });

@@ -73,3 +73,7 @@ test('decodeState: pins decode tolerantly', () => {
   assert.deepEqual(decodeState({ pins: [{ dir: 'A', url: 'https://a.com' }] }).pins, [{ dir: 'A', url: 'https://a.com', title: '', favicon: null }]);
   assert.deepEqual(decodeState({ pins: 7 }).pins, []);
 });
+
+test('decodeState: passwords survives in openSections', () => {
+  assert.deepEqual(decodeState({ openSections: ['passwords', 'bookmarks'] }).openSections, ['bookmarks', 'passwords']);
+});

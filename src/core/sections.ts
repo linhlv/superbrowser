@@ -1,6 +1,6 @@
 import type { PanelRequest, Section } from '../shared/types.ts';
 
-export const SECTIONS: readonly Section[] = ['bookmarks', 'history'];
+export const SECTIONS: readonly Section[] = ['bookmarks', 'history', 'passwords'];
 
 export function isSection(v: unknown): v is Section {
   return typeof v === 'string' && (SECTIONS as readonly string[]).includes(v);

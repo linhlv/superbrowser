@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, Menu, Notification, safeStorage, type WebContents, type WebContentsView } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, Notification, safeStorage, systemPreferences, type WebContents, type WebContentsView } from 'electron';
 import { isWebUrl, toNavigableUrl } from '../core/address.ts';
 import {
   addBookmark, addFolder, findByUrl, findNode, flattenBookmarks, folderChoices, moveNode, removeByUrl, removeNode, renameNode, type BookmarkTree,
@@ -13,7 +13,7 @@ import { mergeProfiles, profileLabel, setDisplayName, withDisplayNames } from '.
 import { createStore } from '../core/store.ts';
 import { sameSavedTabs } from '../core/tabs.ts';
 import { downloadsOf } from '../core/downloads.ts';
-import { bookmarkMenuSpec, historyMenuSpec } from '../core/libraryMenus.ts';
+import { bookmarkMenuSpec, historyMenuSpec, loginMenuSpec } from '../core/libraryMenus.ts';
 import { sectionToggle, withSection } from '../core/sections.ts';
 import { splitWords } from '../core/searchText.ts';
 import { trailingThrottle } from '../core/throttle.ts';
@@ -176,14 +176,15 @@ function start(): void {
       decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64')),
     };
     if (!safeStorage.isEncryptionAvailable()) log('safeStorage encryption is not available: logins will not be saved');
+    const logins = new Logins(app.getPath('userData'), log, loginCrypto);
     configurePasswords({
       log,
-      logins: new Logins(app.getPath('userData'), log, loginCrypto),
+      logins,
       mainWindow: () => win,
       // `tabs` is created below; pages (and so login messages) only exist once it has made a tab.
       shownProfile: () => tabs.snapshot().dir || null,
       profileName,
-      showPasswords: () => log('Show Passwords: the Passwords section is not there yet'),
+      showPasswords: () => showPanel('passwords', 'show', null),
       loginsChanged: libraryChanged,
     });
 
@@ -410,7 +411,7 @@ function start(): void {
     };
 
     /** The answer to a request from the UI; history that can't be read gives empty results, never no reply. */
-    const libraryReply = (cmd: Extract<UiCommand, { type: 'suggest' | 'historyPage' | 'bookmarks' }>): LibraryReply => {
+    const libraryReply = (cmd: Extract<UiCommand, { type: 'suggest' | 'historyPage' | 'bookmarks' | 'logins' }>): LibraryReply => {
       const dir = shownDir();
       const historyOr = <T>(fallback: T, read: (dir: string) => T): T =>
         dir ? orElse(`reading the history of ${dir}`, fallback, () => read(dir)) : fallback;
@@ -431,6 +432,12 @@ function start(): void {
           const favicons = historyOr({}, (d) => library.history(d).faviconsFor(flattenBookmarks(nodes).map((b) => b.url)));
           return { kind: 'bookmarks', seq: cmd.seq, nodes, favicons };
         }
+        case 'logins': // rows hold no passwords; those never leave main
+          return {
+            kind: 'logins', seq: cmd.seq,
+            rows: dir ? orElse(`reading the logins of ${dir}`, [], () => logins.list(dir)) : [],
+            never: dir ? orElse(`reading the never-saved sites of ${dir}`, [], () => logins.neverList(dir)) : [],
+          };
       }
     };
 
@@ -445,6 +452,48 @@ function start(): void {
             orElse(`deleting a page from the history of ${dir}`, undefined, () => library.history(dir).deleteUrl(url));
             libraryChanged();
             break;
+        }
+      }).popup({ window });
+    };
+
+    /** Copy Password: behind Touch ID when the Mac has it (a rejected prompt is a cancel), else copied directly. */
+    const copyPassword = async (dir: string, id: string, origin: string): Promise<void> => {
+      const where = new URL(origin).host;
+      if (systemPreferences.canPromptTouchID()) {
+        try {
+          await systemPreferences.promptTouchID(`copy the password for ${where}`);
+        } catch {
+          return; // cancelled or failed
+        }
+      } else {
+        log('Touch ID is not available: copying the password without asking');
+      }
+      const password = orElse(`reading a password of ${dir}`, null, () => logins.password(dir, id));
+      if (password === null) {
+        void dialog.showMessageBox(window, { type: 'warning', message: "This password can't be read. Delete it and save it again.", buttons: ['OK'] });
+        return;
+      }
+      clipboard.writeText(password);
+    };
+
+    const deleteLogin = (dir: string, id: string): void => {
+      orElse(`deleting a login of ${dir}`, undefined, () => void logins.remove(dir, id));
+      libraryChanged();
+    };
+
+    const showLoginMenu = (id: string): void => {
+      const dir = shownDir();
+      const login = dir ? orElse(`reading the logins of ${dir}`, [], () => logins.list(dir)).find((l) => l.id === id) : undefined;
+      if (!dir || !login) {
+        log(`ignored a menu for login ${id}: not in the shown profile`);
+        return;
+      }
+      buildLibraryMenu(loginMenuSpec(), (choice) => {
+        switch (choice.id) {
+          case 'copyUsername': clipboard.writeText(login.username); break;
+          case 'copyPassword': void copyPassword(dir, id, login.origin).catch(logFailure('copying a password')); break;
+          case 'openSite': tabs.newTab(login.origin, { dir }); break;
+          case 'deleteLogin': deleteLogin(dir, id); break;
         }
       }).popup({ window });
     };
@@ -612,6 +661,7 @@ function start(): void {
       clearHistory: () => void clearHistory().catch(logFailure('clearing history')),
       bookmarkPage,
       showBookmarks: () => showPanel('bookmarks', 'toggle', null),
+      showPasswords: () => showPanel('passwords', 'toggle', null),
       showProfile: (dir) => tabs.showProfile(dir),
       importLogins: (mode) => void imports.importCurrent(mode).catch(logFailure('importing logins')),
       importLoginsForAllProfiles: () => void imports.importAll().catch(logFailure('importing logins')),
@@ -684,6 +734,7 @@ function start(): void {
           break;
         case 'historyPage':
         case 'bookmarks':
+        case 'logins':
           toUi(IPC.library, libraryReply(cmd));
           break;
         case 'toolbarHeight': toolbar.setHeight(cmd.height); break;
@@ -703,6 +754,20 @@ function start(): void {
           else tabs.navigate(cmd.url);
           break;
         case 'historyMenu': showHistoryMenu(cmd.url); break;
+        case 'loginMenu': showLoginMenu(cmd.id); break;
+        case 'deleteLogin': {
+          const dir = shownDir();
+          if (dir) deleteLogin(dir, cmd.id);
+          break;
+        }
+        case 'removeNever': {
+          const dir = shownDir();
+          if (dir) {
+            orElse(`removing a never-saved site of ${dir}`, undefined, () => logins.removeNever(dir, cmd.origin));
+            libraryChanged();
+          }
+          break;
+        }
         case 'bookmarkMenu': showBookmarkMenu(cmd.id); break;
         case 'selectPin': {
           const pin = shownPin(cmd.key);

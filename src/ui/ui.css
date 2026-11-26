@@ -63,15 +63,16 @@ body.collapsed #side { display: none; }
 .nt-ic .ic { width: 16px; height: 16px; }
 /* With a section open, the tabs take what they need up to half the column, then scroll, but always keep about two
    rows. Floors and caps fit the 500 px minimum window (404 px column: 500 − 44 bar − 46 − 6 padding): 12 + tabs 64,
-   two open sections 2 × (8 + 88) + 8 below History, Downloads 20% (81) = 357, so nothing spills onto the profile
-   bar. */
+   two open sections 2 × (8 + 88) + 8 below the last one, Downloads 20% (81) = 357, so nothing spills onto the profile
+   bar. With all three open the section floor drops to 56: 12 + 64 + 3 × (8 + 56) + 8 + 81 = 357 again. */
 #side:has(.sec.open) #tabs { max-height: 50%; min-height: 64px; }
 
-/* Bookmarks and History sections right under the tabs: a folded one is just its header; open ones share the free height
+/* Bookmarks, History and Passwords sections right under the tabs: a folded one is just its header; open ones share the free height
    and their lists scroll inside them. */
 .sec { flex: none; display: flex; flex-direction: column; margin-top: 8px; }
 .sec.open { flex: 1 1 0; min-height: 88px; }
-#sec-history { margin-bottom: 8px; }
+#sec-passwords { margin-bottom: 8px; }
+#side:has(#sec-bookmarks.open):has(#sec-history.open):has(#sec-passwords.open) .sec.open { min-height: 56px; }
 .sec-h {
   display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px; background: none;
   text-align: left; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .85;
@@ -101,6 +102,9 @@ body.ready .sec-a .ic { transition: transform .15s; } /* not on launch, when a r
 .pt { flex: 1; min-width: 0; }
 .pt .t, .pt .ps { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt .ps { font-size: 12px; opacity: .8; }
+.pr .x { opacity: .7; border: 0; background: none; color: inherit; width: 20px; height: 20px; padding: 0; border-radius: 5px; flex: none; display: grid; place-items: center; }
+.pr .x .ic { width: 12px; height: 12px; }
+.pr .x:hover { background: rgba(127,127,127,.3); opacity: 1; }
 .bm-kids { padding-left: 14px; }
 .bm-kids[hidden] { display: none; }
 .bm-edit { width: 100%; padding: 1px 4px; border: 0; border-radius: 4px; background: #fff; color: #111; font: inherit; outline: none; }

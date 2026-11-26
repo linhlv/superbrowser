@@ -1,4 +1,5 @@
 import { isWebUrl } from './address.ts';
+import { loginOrigin } from './logins.ts';
 import { isSection } from './sections.ts';
 import { initials, profileLabel } from './profiles.ts';
 import { keyOf, pinHost } from './pins.ts';
@@ -77,6 +78,15 @@ export function parseUiCommand(raw: unknown, knownDirs: ReadonlySet<string>): Ui
     }
     case 'bookmarks':
       return isSeq(raw['seq']) ? { type, seq: raw['seq'] } : null;
+    case 'logins':
+      return isSeq(raw['seq']) ? { type, seq: raw['seq'] } : null;
+    case 'loginMenu':
+    case 'deleteLogin':
+      return typeof id === 'string' && id !== '' && id.length <= 64 ? { type, id } : null;
+    case 'removeNever': {
+      const origin = raw['origin'];
+      return typeof origin === 'string' && origin.length <= 2048 && loginOrigin(origin) === origin ? { type, origin } : null;
+    }
     case 'openUrl':
       return isUrl(raw['url']) && typeof raw['newTab'] === 'boolean' ? { type, url: raw['url'], newTab: raw['newTab'] } : null;
     case 'historyMenu':

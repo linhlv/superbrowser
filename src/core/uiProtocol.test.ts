@@ -145,6 +145,18 @@ test('parseUiCommand: rejects bad reorderProfile', () => {
   ]) assert.equal(parseUiCommand(c, known), null, JSON.stringify(c));
 });
 
+test('parseUiCommand: password commands', () => {
+  for (const c of [
+    { type: 'logins', seq: 2 }, { type: 'loginMenu', id: 'abc' }, { type: 'deleteLogin', id: 'abc' },
+    { type: 'removeNever', origin: 'https://a.test' }, { type: 'setSectionOpen', section: 'passwords', open: true },
+  ]) assert.deepEqual(parseUiCommand(c, known), c, JSON.stringify(c));
+  for (const c of [
+    { type: 'logins', seq: -1 }, { type: 'loginMenu', id: '' }, { type: 'loginMenu', id: 5 }, { type: 'deleteLogin', id: 'x'.repeat(65) },
+    { type: 'removeNever', origin: 'https://a.test/path' }, { type: 'removeNever', origin: 'ftp://a.test' },
+    { type: 'removeNever', origin: 'https://' + 'a'.repeat(3000) + '.test' }, { type: 'removeNever' },
+  ]) assert.equal(parseUiCommand(c, known), null, JSON.stringify(c));
+});
+
 test('parseUiCommand: rejects bad setSectionOpen', () => {
   for (const c of [
     { type: 'setSectionOpen', section: 'downloads', open: true },

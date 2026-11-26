@@ -1,6 +1,7 @@
 import type { SuperbrowserApi } from '../preload/ui.ts';
 import { setupBookmarksSection } from './parts/bookmarksSection.ts';
 import { setupHistorySection } from './parts/historySection.ts';
+import { setupPasswordsSection } from './parts/passwordsSection.ts';
 import { setupPinBar } from './parts/pinBar.ts';
 import { setupProfileBar } from './parts/profileBar.ts';
 import { setupRowDrag } from './parts/rowDrag.ts';
@@ -21,13 +22,15 @@ const tabList = byId('tablist');
 
 let current: UiState | null = null;
 
-// Bookmarks and History: collapsible sections right under the tabs, always in that order. Opening or folding one changes
+// Bookmarks, History and Passwords: collapsible sections right under the tabs, always in that order. Opening or folding one changes
 // only layout (the tab rows stay as they are); a folded section asks the library for nothing.
 const bookmarks = setupBookmarksSection({ sb, root: byId('sec-bookmarks') });
 const history = setupHistorySection({ sb, root: byId('sec-history') });
+const passwords = setupPasswordsSection({ sb, root: byId('sec-passwords') });
 const sections = {
   bookmarks: { root: byId('sec-bookmarks'), handle: bookmarks },
   history: { root: byId('sec-history'), handle: history },
+  passwords: { root: byId('sec-passwords'), handle: passwords },
 };
 // Main's saved openSections apply once, from the first state (which already reflects any panel request main sent
 // before it); after a header click only clicks and panel requests decide, and main records both (later pushes may
@@ -41,7 +44,7 @@ function setSection(section: Section, open: boolean): void {
   handle.setOpen(open);
 }
 
-for (const section of ['bookmarks', 'history'] as const) {
+for (const section of ['bookmarks', 'history', 'passwords'] as const) {
   sections[section].root.querySelector('.sec-h')!.addEventListener('click', () => {
     sectionsSettled = true;
     const open = !sections[section].root.classList.contains('open');
@@ -58,9 +61,9 @@ sb.onPanel((req) => {
   if (req.panel === 'bookmarks' && req.highlight !== null) bookmarks.reveal(req.highlight);
 });
 sb.onLibrary((r) => {
-  if (r.kind !== 'suggestions') { bookmarks.onReply(r); history.onReply(r); } // suggestions go to the toolbar view
+  if (r.kind !== 'suggestions') { bookmarks.onReply(r); history.onReply(r); passwords.onReply(r); } // suggestions go to the toolbar view
 });
-sb.onLibraryChanged(() => { bookmarks.onLibraryChanged(); history.onLibraryChanged(); });
+sb.onLibraryChanged(() => { bookmarks.onLibraryChanged(); history.onLibraryChanged(); passwords.onLibraryChanged(); });
 sb.onHistoryRecorded(() => history.onHistoryRecorded());
 sb.onStartRename((id) => bookmarks.startRename(id));
 
@@ -238,6 +241,7 @@ sb.onState((s) => {
   if (current !== null && current.activeProfile !== s.activeProfile) {
     bookmarks.onProfileChanged();
     history.onProfileChanged();
+    passwords.onProfileChanged();
   }
   current = s;
   document.body.classList.toggle('collapsed', !s.sidebarVisible);
@@ -251,7 +255,7 @@ sb.onState((s) => {
   renderDownloads(s.downloads);
   if (!sectionsSettled) {
     sectionsSettled = true;
-    for (const section of ['bookmarks', 'history'] as const) setSection(section, s.openSections.includes(section));
+    for (const section of ['bookmarks', 'history', 'passwords'] as const) setSection(section, s.openSections.includes(section));
   }
   if (first) requestAnimationFrame(() => document.body.classList.add('ready'));
 });

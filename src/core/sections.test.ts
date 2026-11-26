@@ -23,3 +23,8 @@ test('sectionToggle: show always opens and carries the highlight', () => {
   assert.deepEqual(sectionToggle(['bookmarks'], 'bookmarks', 'show', 7, false),
     { open: ['bookmarks'], request: { panel: 'bookmarks', open: true, highlight: 7 } });
 });
+
+test('passwords is a section, ordered after bookmarks and history', () => {
+  assert.deepEqual(withSection([], 'passwords', true), ['passwords']);
+  assert.deepEqual(withSection(['passwords', 'history'], 'bookmarks', true), ['bookmarks', 'history', 'passwords']);
+});

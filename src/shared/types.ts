@@ -34,6 +34,9 @@ export type UiCommand =
   | { type: 'suggest'; seq: number; text: string }
   | { type: 'historyPage'; seq: number; query: string; before: number | null }
   | { type: 'bookmarks'; seq: number }
+  /** The Passwords section: the shown profile's saved logins (never their passwords) and its never-saved sites. */
+  | { type: 'logins'; seq: number } | { type: 'loginMenu'; id: string } | { type: 'deleteLogin'; id: string }
+  | { type: 'removeNever'; origin: string }
   | { type: 'openUrl'; url: string; newTab: boolean }
   | { type: 'historyMenu'; url: string }
   | { type: 'bookmarkMenu'; id: number }
@@ -59,8 +62,9 @@ export type BookmarkNode =
 export type LibraryReply =
   | { kind: 'suggestions'; seq: number; text: string; completion: string | null; items: Suggestion[] }
   | { kind: 'historyPage'; seq: number; rows: HistoryRow[]; more: boolean }
-  | { kind: 'bookmarks'; seq: number; nodes: BookmarkNode[]; favicons: Record<string, string> };
-export type Section = 'bookmarks' | 'history';
+  | { kind: 'bookmarks'; seq: number; nodes: BookmarkNode[]; favicons: Record<string, string> }
+  | { kind: 'logins'; seq: number; rows: LoginRow[]; never: string[] };
+export type Section = 'bookmarks' | 'history' | 'passwords';
 /** `open` is the section's state after the request; when open, the UI focuses its search. */
 export type PanelRequest = { panel: Section; open: boolean; highlight: number | null };
 export type FindResult = { active: number; matches: number };

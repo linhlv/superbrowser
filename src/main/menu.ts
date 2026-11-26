@@ -34,6 +34,8 @@ export type MenuContext = {
   bookmarkPage(): void;
   /** Toggles the shown profile's bookmarks section, like `showHistory`. */
   showBookmarks(): void;
+  /** Toggles the shown profile's passwords section, like `showHistory`. */
+  showPasswords(): void;
   showProfile(dir: string): void;
   /** Copy the shown profile's logins from Chrome: 'add' keeps the session's cookies, 'replace' (confirmed) overwrites. */
   importLogins(mode: ImportMode): void;
@@ -151,6 +153,7 @@ export function buildMenu(ctx: MenuContext): Menu {
       submenu: [
         { label: 'Bookmark This Page', accelerator: 'CmdOrCtrl+D', click: () => ctx.bookmarkPage() },
         { label: 'Show Bookmarks', accelerator: 'Alt+CmdOrCtrl+B', click: () => ctx.showBookmarks() },
+        { label: 'Show Passwords', accelerator: 'Alt+CmdOrCtrl+P', click: () => ctx.showPasswords() },
       ],
     },
     {

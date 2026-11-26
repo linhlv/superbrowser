@@ -2,7 +2,8 @@ import type { BookmarkNode } from '../shared/types.ts';
 
 /** An item of a bookmark's, folder's or history entry's right-click menu; main turns the spec into a native menu. */
 export type LibraryMenuItem =
-  | { id: 'open' | 'openInNewTab' | 'copyLink' | 'rename' | 'delete' | 'newFolder' | 'deleteFromHistory'; label: string }
+  | { id: 'open' | 'openInNewTab' | 'copyLink' | 'rename' | 'delete' | 'newFolder' | 'deleteFromHistory'
+    | 'copyUsername' | 'copyPassword' | 'openSite' | 'deleteLogin'; label: string }
   | { id: 'moveTo'; label: string; choices: { id: number; path: string }[] }
   | { id: 'separator' };
 
@@ -37,5 +38,16 @@ export function historyMenuSpec(): LibraryMenuItem[] {
     { id: 'copyLink', label: 'Copy Link' },
     { id: 'separator' },
     { id: 'deleteFromHistory', label: 'Delete from History' },
+  ];
+}
+
+/** A saved login: Copy Username, Copy Password (behind Touch ID), Open Site, Delete. */
+export function loginMenuSpec(): LibraryMenuItem[] {
+  return [
+    { id: 'copyUsername', label: 'Copy Username' },
+    { id: 'copyPassword', label: 'Copy Password' },
+    { id: 'openSite', label: 'Open Site' },
+    { id: 'separator' },
+    { id: 'deleteLogin', label: 'Delete' },
   ];
 }
