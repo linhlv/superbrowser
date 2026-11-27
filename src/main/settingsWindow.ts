@@ -29,7 +29,7 @@ export class SettingsWindow {
       return;
     }
     const win = new BrowserWindow({
-      width: 520, height: 440, show: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      width: 520, height: 540, useContentSize: true, show: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
       title: 'Settings', backgroundColor: '#26262b', webPreferences: ownPagePreferences(),
     });
     this.win = win;

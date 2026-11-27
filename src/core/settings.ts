@@ -10,16 +10,23 @@ export type TabsPosition = 'left' | 'right' | 'top';
  * windows. 'system': the macOS picker (screens and windows only); our picker still stands in where macOS has none.
  */
 export type SharePicker = 'superbrowser' | 'system';
-export type Settings = { tabsPosition: TabsPosition; sharePicker: SharePicker };
+/**
+ * Which end of the bottom bar the profile pills go to. 'right': the pills sit at the right end with the + button
+ * just left of them, and the pinned tabs move to the left end, after the sidebar button.
+ */
+export type ProfilesAlign = 'left' | 'right';
+export type Settings = { tabsPosition: TabsPosition; sharePicker: SharePicker; profilesAlign: ProfilesAlign };
 
 export const TABS_POSITIONS: readonly TabsPosition[] = ['left', 'right', 'top'];
 export const SHARE_PICKERS: readonly SharePicker[] = ['superbrowser', 'system'];
+export const PROFILES_ALIGNS: readonly ProfilesAlign[] = ['left', 'right'];
 
 export const isTabsPosition = (v: unknown): v is TabsPosition => typeof v === 'string' && (TABS_POSITIONS as readonly string[]).includes(v);
 export const isSharePicker = (v: unknown): v is SharePicker => typeof v === 'string' && (SHARE_PICKERS as readonly string[]).includes(v);
+export const isProfilesAlign = (v: unknown): v is ProfilesAlign => typeof v === 'string' && (PROFILES_ALIGNS as readonly string[]).includes(v);
 
 export function defaultSettings(): Settings {
-  return { tabsPosition: 'left', sharePicker: 'superbrowser' };
+  return { tabsPosition: 'left', sharePicker: 'superbrowser', profilesAlign: 'left' };
 }
 
 export function decodeSettings(v: unknown): Settings {
@@ -29,5 +36,6 @@ export function decodeSettings(v: unknown): Settings {
   return {
     tabsPosition: isTabsPosition(o['tabsPosition']) ? o['tabsPosition'] : d.tabsPosition,
     sharePicker: isSharePicker(o['sharePicker']) ? o['sharePicker'] : d.sharePicker,
+    profilesAlign: isProfilesAlign(o['profilesAlign']) ? o['profilesAlign'] : d.profilesAlign,
   };
 }

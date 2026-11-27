@@ -85,6 +85,8 @@ test('parseUiCommand: accepts every well-formed command and keeps only its field
     { type: 'setTabsPosition', position: 'top' },
     { type: 'setTabsPosition', position: 'right' },
     { type: 'setSharePicker', picker: 'system' },
+    { type: 'setProfilesAlign', align: 'right' },
+    { type: 'setProfilesAlign', align: 'left' },
     { type: 'shareScreens' },
     { type: 'sharePick', key: 'tab:12', audio: true },
     { type: 'sharePick', key: 'src:screen:1:0', audio: false },
@@ -217,6 +219,8 @@ test('parseUiCommand: rejects bad reorderTab and reorderPin', () => {
 test('parseUiCommand: settings and panels need known values', () => {
   assert.equal(parseUiCommand({ type: 'setTabsPosition', position: 'bottom' }, known), null);
   assert.equal(parseUiCommand({ type: 'setSharePicker', picker: 'chrome' }, known), null);
+  assert.equal(parseUiCommand({ type: 'setProfilesAlign', align: 'center' }, known), null);
+  assert.equal(parseUiCommand({ type: 'setProfilesAlign' }, known), null);
   assert.equal(parseUiCommand({ type: 'togglePanel', panel: 'tabs' }, known), null);
   assert.equal(parseUiCommand({ type: 'panelHeight', height: -1 }, known), null);
   assert.equal(parseUiCommand({ type: 'panelHeight', height: 1.5 }, known), null);
@@ -244,6 +248,7 @@ test('acceptsCommand: each page sends only its own commands', () => {
   assert.deepEqual(who(cmd({ type: 'panelHeight', height: 200 })), ['panel']);
   assert.deepEqual(who(cmd({ type: 'setTabsPosition', position: 'top' })), ['settings']);
   assert.deepEqual(who(cmd({ type: 'setSharePicker', picker: 'system' })), ['settings']);
+  assert.deepEqual(who(cmd({ type: 'setProfilesAlign', align: 'right' })), ['settings']);
   assert.deepEqual(who(cmd({ type: 'sharePick', key: 'tab:1', audio: true })), ['share']);
   assert.deepEqual(who(cmd({ type: 'shareCancel' })), ['share']);
   assert.deepEqual(who(cmd({ type: 'toggleSidebar' })), ['ui']);

@@ -206,6 +206,10 @@ body.row-dragging, body.row-dragging * { cursor: grabbing; }
   overflow-x: auto; scrollbar-width: none; flex: 0 1000 auto; min-width: 38px;
 }
 #pins:empty { display: none; }
+/* Settings › Profile buttons › Right (ui.ts reorders the bar): pins after the sidebar button, then the empty middle,
+   then + and the pills at the right end. */
+body.pf-right #pins { margin-left: 0; }
+body.pf-right #addprofile { margin-left: auto; }
 /* A tile keeps its size: hover changes only the background. The site's favicon, with the profile's colour as a dot at
    the bottom-right corner. */
 .pin {

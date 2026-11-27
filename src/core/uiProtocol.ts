@@ -1,7 +1,7 @@
 import { isWebUrl } from './address.ts';
 import { loginOrigin } from './logins.ts';
 import { isSection, isTopPanel } from './sections.ts';
-import { isSharePicker, isTabsPosition } from './settings.ts';
+import { isProfilesAlign, isSharePicker, isTabsPosition } from './settings.ts';
 import { initials, profileLabel } from './profiles.ts';
 import { keyOf, pinHost } from './pins.ts';
 import type { Pin } from './pins.ts';
@@ -137,6 +137,8 @@ export function parseUiCommand(raw: unknown, knownDirs: ReadonlySet<string>): Ui
       return isTabsPosition(raw['position']) ? { type, position: raw['position'] } : null;
     case 'setSharePicker':
       return isSharePicker(raw['picker']) ? { type, picker: raw['picker'] } : null;
+    case 'setProfilesAlign':
+      return isProfilesAlign(raw['align']) ? { type, align: raw['align'] } : null;
     case 'sharePick': {
       const { key, audio } = raw;
       return isShareKey(key) && typeof audio === 'boolean' ? { type, key, audio } : null;
@@ -167,7 +169,7 @@ const ONLY: Record<Exclude<UiSource, 'ui'>, ReadonlySet<UiCommand['type']>> = {
   // Back, forward and reload come from the sidebar's menus too (see below).
   toolbar: new Set(['navigate', 'suggest', 'toolbarHeight', 'toolbarClickThrough', 'toggleBookmark', 'togglePanel']),
   panel: new Set(['closePanel', 'panelHeight']),
-  settings: new Set(['setTabsPosition', 'setSharePicker']),
+  settings: new Set(['setTabsPosition', 'setSharePicker', 'setProfilesAlign']),
   share: new Set(['shareScreens', 'sharePick', 'shareCancel', 'shareOpenPrivacy']),
 };
 

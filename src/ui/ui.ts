@@ -75,6 +75,21 @@ const pinBar = setupPinBar({ bar: byId('pins'), sb });
 
 byId('newtab').addEventListener('click', () => sb.send({ type: 'newTab' }));
 byId('addprofile').addEventListener('click', () => sb.send({ type: 'addProfileMenu' }));
+
+/**
+ * Settings › Profile buttons: the bottom bar's order, in the DOM so Tab follows what is seen. Left: sidebar button,
+ * pills, +, pins (pushed right). Right: sidebar button, pins, + (pushed right), pills. Moved only when it changes, so
+ * a hovered pill or a focused field keeps its element otherwise.
+ */
+let profilesRight: boolean | null = null;
+function placeProfiles(right: boolean): void {
+  if (right === profilesRight) return;
+  profilesRight = right;
+  const bar = byId('bar');
+  const [toggle, profiles, add, pins] = ['toggle', 'profiles', 'addprofile', 'pins'].map(byId);
+  bar.append(...(right ? [toggle, pins, add, profiles] : [toggle, profiles, add, pins]));
+  document.body.classList.toggle('pf-right', right);
+}
 byId('toggle').addEventListener('click', () => sb.send({ type: 'toggleSidebar' }));
 
 // Tab rows are kept by id and updated in place, so hover (and the × under the mouse) survives state pushes.
@@ -191,6 +206,7 @@ sb.onState((s) => {
   document.body.classList.toggle('right', s.settings.tabsPosition === 'right');
   document.body.classList.toggle('collapsed', !s.sidebarVisible);
   document.body.classList.toggle('names', s.showNames);
+  placeProfiles(s.settings.profilesAlign === 'right');
   const color = s.profiles.find((p) => p.dir === s.activeProfile)?.color;
   if (color) document.body.style.setProperty('--tint', readableTint(color)); // darkened if white text wouldn't read on it
 

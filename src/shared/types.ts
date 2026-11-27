@@ -1,4 +1,4 @@
-import type { Settings, TabsPosition, SharePicker } from '../core/settings.ts';
+import type { Settings, TabsPosition, SharePicker, ProfilesAlign } from '../core/settings.ts';
 
 /** The Settings window's values (src/core/settings.ts). */
 export type { Settings, TabsPosition, SharePicker };
@@ -71,6 +71,7 @@ export type UiCommand =
   | { type: 'panelHeight'; height: number }
   /** The Settings window. */
   | { type: 'setTabsPosition'; position: TabsPosition } | { type: 'setSharePicker'; picker: SharePicker }
+  | { type: 'setProfilesAlign'; align: ProfilesAlign }
   /** The screen-share picker: list screens and windows (asks macOS for Screen Recording the first time). */
   | { type: 'shareScreens' }
   /** The screen-share picker: share item `key` (one it was offered), with the tab's audio if asked and wanted. */

@@ -977,6 +977,12 @@ function start(): void {
           setSharePicker(cmd.picker);
           pushState();
           break;
+        case 'setProfilesAlign':
+          if (state.settings.profilesAlign === cmd.align) break;
+          state.settings = { ...state.settings, profilesAlign: cmd.align };
+          store.save(state);
+          pushState();
+          break;
         case 'shareScreens':
         case 'sharePick':
         case 'shareCancel':

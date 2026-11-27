@@ -80,7 +80,7 @@ test('decodeState: passwords survives in openSections', () => {
 
 test('decodeState: settings decode tolerantly, other fields kept', () => {
   const s = decodeState({ showNames: true, settings: { tabsPosition: 'top', sharePicker: 'nope' } });
-  assert.deepEqual(s.settings, { tabsPosition: 'top', sharePicker: 'superbrowser' });
+  assert.deepEqual(s.settings, { tabsPosition: 'top', sharePicker: 'superbrowser', profilesAlign: 'left' });
   assert.equal(s.showNames, true);
-  assert.deepEqual(decodeState({ settings: 'top' }).settings, { tabsPosition: 'left', sharePicker: 'superbrowser' });
+  assert.deepEqual(decodeState({ settings: 'top' }).settings, { tabsPosition: 'left', sharePicker: 'superbrowser', profilesAlign: 'left' });
 });
