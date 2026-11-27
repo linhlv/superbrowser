@@ -13,18 +13,18 @@ node --test src/core/tabs.test.ts # one file
 npm run typecheck                 # tsc --noEmit
 npm run build                     # esbuild src → dist/ (main.cjs, preload/*.cjs, ui/*)
 npm start                         # build + run in Electron (dev; the menu bar says "Electron")
-scripts/build-app.sh [--install]  # tests, build, package build/Superbrowser-darwin-arm64/Superbrowser.app, ad-hoc sign; --install quits Superbrowser and replaces /Applications/Superbrowser.app (removing an old ~/Applications copy)
+scripts/build-app.sh [--install]  # tests, build, package build/Superbrowser-darwin-arm64/Superbrowser.app, sign with the Apple Development identity that expires last (its Team ID keeps the "Superbrowser Safe Storage" keychain access across builds), else a self-signed "Superbrowser Dev" one made once (keeps Screen Recording/camera/mic, but the keychain asks after each build); `SUPERBROWSER_SIGN_IDENTITY` overrides; --install quits Superbrowser and replaces /Applications/Superbrowser.app (removing an old ~/Applications copy)
 scripts/make-icon.sh              # resources/Superbrowser.png → resources/icon.icns (commit both)
 ```
 
 - `npm start` and the packaged app share `~/Library/Application Support/Superbrowser` because `productName` is `Superbrowser` in package.json (the staged package.json copies it). Keep it.
-- The app logs to stderr with the `Superbrowser:` prefix (`log` in `src/main/main.ts`).
+- The app logs to stderr with the `Superbrowser:` prefix and to `~/Library/Logs/Superbrowser/main.log` (the run before in `main.old.log`; `log` in `src/main/main.ts`). Screen-share requests log each step (permission, picker opened/shown, outcome).
 - Bumping Electron (`npm install electron@latest`, rebuild) is meant to be routine. The UA and client hints derive from `process.versions.chrome`, so don't hard-code a version anywhere.
 
 ## Architecture
 
 - **`src/core/`**: pure logic, unit-tested under plain Node. It must **never import `electron`**. Covers:
-  - address parsing, UA/client hints, Chrome profile parsing and merging, display names and initials (`profiles.ts`);
+  - address parsing, what the address field shows while a load the user started is pending (`addressUrl.ts`: its URL at once, kept if it fails, like Chrome), UA/client hints, Chrome profile parsing and merging, display names and initials (`profiles.ts`);
   - readable colours (`colors.ts`): WCAG luminance/contrast, `readableTint` (darkens a light profile colour for the window tint so white text reads) and `textOn` (avatar initials colour);
   - pinned tabs (`pins.ts`): keys `dir|host`, add/remove/move, decode, which tab a pin shows, remembered tab, favicon;
   - state decode and atomic store, the Settings values (`settings.ts`), the tab model, layout maths (`layout.ts`: `LayoutMode` left, right or top, page, toolbar, find bar and panel bounds, traffic lights), drag-to-reorder slot maths (`dragOrder.ts`; tabs `placeTab`/`moveTab`, pins `placePin`, profiles `placeProfile`) and keyed row reordering with fewest moves (`reorder.ts`);

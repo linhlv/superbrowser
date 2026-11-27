@@ -1,5 +1,6 @@
 import { WebContentsView, type BrowserWindow, type WebContents } from 'electron';
 import { sameOrigin, toNavigableUrl } from '../core/address.ts';
+import { addressUrl, nextPending, type AddressEvent, type Pending } from '../core/addressUrl.ts';
 import type { Rect, SavedTabs } from '../core/appState.ts';
 import {
   activateTab, closeTab, emptyTabs, fromSaved, moveTab, openTab, placeTab, reopenClosed, tabIdForShortcut, toSaved, updateTab,
@@ -26,6 +27,8 @@ export class TabManager {
   private readonly profiles = new Map<string, ProfileTabs>();
   private readonly views = new Map<number, WebContentsView>();
   private readonly live = new Map<number, { favicon: string | null; loading: boolean }>();
+  /** Per tab: the URL a load the user started is going to, shown in the address field until it commits (`addressUrl`). */
+  private readonly pending = new Map<number, NonNullable<Pending>>();
   /** Profiles whose views play no sound (hidden ones), including views created later. */
   private readonly muted = new Set<string>();
   private dirs: string[] = [];
@@ -147,9 +150,19 @@ export class TabManager {
     });
   }
 
+  /** Applies `e` to tab `id`'s pending address; pushes state only when that changes what the field shows. */
+  private setPending(id: number, e: AddressEvent): void {
+    const before = this.pending.get(id) ?? null;
+    const after = nextPending(before, e);
+    if (after === null) this.pending.delete(id);
+    else this.pending.set(id, after);
+    if (after?.url !== before?.url) this.changed();
+  }
+
   private removeTab(id: number): void {
     const dir = this.dirOf(id);
     if (dir === null) return;
+    this.pending.delete(id);
     this.profiles.set(dir, closeTab(this.profiles.get(dir)!, id));
     this.destroyView(id);
     if (dir === this.activeDir && this.profiles.get(dir)!.tabs.length === 0) {
@@ -268,8 +281,13 @@ export class TabManager {
     const url = toNavigableUrl(input);
     if (url === null) return;
     const wc = this.activeWebContents();
-    if (wc) load(wc, url);
-    else this.newTab(url);
+    const id = this.activeTab()?.id;
+    if (!wc || id === undefined) {
+      this.newTab(url);
+      return;
+    }
+    this.setPending(id, { type: 'load', url });
+    load(wc, url);
   }
 
   back(): void {
@@ -328,7 +346,9 @@ export class TabManager {
     return id === undefined ? null : openContents(this.views.get(id));
   }
 
-  snapshot(): { dir: string; tabs: TabInfo[]; activeTabId: number | null; url: string; canGoBack: boolean; canGoForward: boolean } {
+  snapshot(): {
+    dir: string; tabs: TabInfo[]; activeTabId: number | null; url: string; addressUrl: string; canGoBack: boolean; canGoForward: boolean;
+  } {
     const dir = this.activeDir;
     const tabs = dir === null ? emptyTabs() : this.profiles.get(dir)!;
     const history = this.activeWebContents()?.navigationHistory;
@@ -343,6 +363,7 @@ export class TabManager {
       })),
       activeTabId: tabs.activeId,
       url: this.activeTab()?.url ?? '',
+      addressUrl: addressUrl(this.activeTab()?.url ?? '', this.pending.get(tabs.activeId ?? -1) ?? null),
       canGoBack: history?.canGoBack() ?? false,
       canGoForward: history?.canGoForward() ?? false,
     };
@@ -491,8 +512,18 @@ export class TabManager {
       const icon = this.live.get(id)?.favicon;
       if (icon && sameOrigin(from, url)) this.visits.favicon(dir, url, icon);
     };
-    wc.on('did-navigate', (_e, url) => { if (current()) navigated(url); });
-    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => { if (current() && isMainFrame) navigated(url); });
+    // A commit (the field shows the committed page) or the end of loading without one (failed, stopped, a download)
+    // ends a pending load the user started (`addressUrl`). Patched after `navigated`, so one state push carries both.
+    wc.on('did-navigate', (_e, url) => {
+      if (!current()) return;
+      navigated(url);
+      this.setPending(id, { type: 'committed' });
+    });
+    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+      if (!current() || !isMainFrame) return;
+      navigated(url);
+      this.setPending(id, { type: 'committed' });
+    });
     wc.on('page-favicon-updated', (_e, favicons) => {
       if (!current()) return;
       this.savedIcons.clear();
@@ -500,10 +531,17 @@ export class TabManager {
       if (favicons[0]) this.visits.favicon(dir, wc.getURL(), favicons[0]);
     });
     wc.on('did-start-loading', () => { if (current()) setLive({ loading: true }); });
-    wc.on('did-stop-loading', () => { if (current()) setLive({ loading: false }); });
+    wc.on('did-stop-loading', () => {
+      if (!current()) return;
+      const p = nextPending(this.pending.get(id) ?? null, { type: 'stopped' });
+      if (p === null) this.pending.delete(id); // setLive pushes the state
+      setLive({ loading: false });
+    });
     // No in-page error UI yet (Electron has no Chrome net-error page; the tab stays blank): at least leave a trace.
     wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
-      if (isMainFrame && code !== ERR_ABORTED) this.log(`tab ${id} failed to load ${url}: ${description} (${code})`);
+      if (!isMainFrame || code === ERR_ABORTED) return;
+      this.log(`tab ${id} failed to load ${url}: ${description} (${code})`);
+      if (current()) this.setPending(id, { type: 'failed' });
     });
     // Closed by closeTab (the page didn't object, or the user chose Leave): the tab goes now.
     wc.once('destroyed', () => {

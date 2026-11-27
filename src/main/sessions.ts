@@ -8,7 +8,7 @@ import type { AppState, Decision } from '../core/appState.ts';
 import { acceptLanguages, parseAcceptCh, platformVersion, withClientHints, type HintValues } from '../core/clientHints.ts';
 import { chromeMajor, userAgent } from '../core/identity.ts';
 import {
-  describeRequest, permissionKeys, policyFor, PromptQueue, siteOrigin, storeAnswer, verdictFor,
+  describeRequest, permissionKeys, permissionSheet, policyFor, PromptQueue, siteOrigin, storeAnswer, verdictFor,
   type PermissionPrompt, type Verdict,
 } from '../core/permissions.ts';
 import type { SharePicker } from '../core/settings.ts';
@@ -20,8 +20,6 @@ import { servePdfFiles } from './pdfFiles.ts';
 export type SessionContext = DownloadsContext & {
   /** The window permission sheets attach to; null once it is gone (requests are then refused). */
   mainWindow(): BrowserWindow | null;
-  /** The profile whose tabs are on screen, if any. */
-  shownProfile(): string | null;
   profileName(dir: string): string;
   /** Saved site decisions per profile (only Allows are saved); `setPermissions` stores (and saves) a new value. */
   getPermissions(): AppState['permissions'];
@@ -34,7 +32,7 @@ let context: SessionContext | null = null;
 let downloads: Downloads | null = null;
 const sessions = new Map<string, Session>();
 const dirOfSession = new WeakMap<Session, string>();
-/** Blocks, and Allows given with "Remember for this site" unchecked: they hold until the app quits. */
+/** Blocks, and Allows given with "Always allow" unticked: they hold until the app quits. */
 let forThisRun: AppState['permissions'] = {};
 /** Settings › Screen sharing: which picker `getDisplayMedia` shows (applied to every session, new ones included). */
 let sharePicker: SharePicker = 'superbrowser';
@@ -178,7 +176,12 @@ function installPermissionHandlers(s: Session, dir: string): void {
     if (policy !== 'ask') return callback(policy === 'allow');
     if (origin === null) return callback(false); // file:, about:, data:… pages are never asked
     const prompt = { dir, origin, keys, source: wc.id, navigation: navigationOf(wc) };
-    void prompts.request(prompt).then((d) => callback(d === 'allow'), (e: unknown) => {
+    const screen = permission === 'display-capture';
+    if (screen) context?.log(`${describeRequest(origin, keys)} in profile ${dir} (tab ${wc.id})`);
+    void prompts.request(prompt).then((d) => {
+      if (screen) context?.log(`screen sharing for ${origin} in profile ${dir}: ${d}`);
+      callback(d === 'allow');
+    }, (e: unknown) => {
       context?.log(`permission prompt failed: ${e instanceof Error ? e.message : String(e)}`);
       callback(false);
     });
@@ -254,17 +257,13 @@ function currentVerdict(p: PermissionPrompt): Verdict {
 async function showPermissionSheet(p: PermissionPrompt): Promise<Decision> {
   const win = context?.mainWindow();
   if (!context || !win || win.isDestroyed()) return 'deny';
-  const name = context.profileName(p.dir);
-  // A request from a profile that is not on screen must not look like it came from the one that is.
-  const detail = context.shownProfile() === p.dir ? name : `Profile: ${name}`;
+  const sheet = permissionSheet(p.origin, p.keys, context.profileName(p.dir), (scheme) => app.getApplicationNameForProtocol(`${scheme}://`));
   const { response, checkboxChecked } = await dialog.showMessageBox(win, {
     type: 'question',
-    message: describeRequest(p.origin, p.keys, (scheme) => app.getApplicationNameForProtocol(`${scheme}://`)),
-    detail,
+    ...sheet,
     buttons: ['Allow', 'Block'],
     defaultId: 1, // Return blocks: a keystroke meant for the page must not grant camera or location
     cancelId: 1,
-    checkboxLabel: 'Remember for this site',
     checkboxChecked: true,
   });
   const d: Decision = response === 0 ? 'allow' : 'deny';

@@ -57,21 +57,52 @@ const WHAT: Record<string, string> = {
   'window-management': 'manage windows on all your displays',
 };
 
-/**
- * The permission sheet's message, e.g. `meet.google.com wants to use your camera and microphone` or, for an app
- * link, `makerworld.com wants to open Bambu Studio` (`appName` names the app macOS opens for a scheme).
- */
-export function describeRequest(origin: string, keys: string[], appName: (scheme: string) => string = (s) => `${s}: links`): string {
-  let host = origin;
-  try { host = new URL(origin).host || origin; } catch { /* keep the origin as given */ }
+function hostOf(origin: string): string {
+  try { return new URL(origin).host || origin; } catch { return origin; }
+}
+
+/** What a request asks for, e.g. `use your camera and microphone` or `open Bambu Studio`. */
+function wantsOf(keys: string[], appName: (scheme: string) => string): string {
   const devices = [keys.includes('media:video') && 'camera', keys.includes('media:audio') && 'microphone'].filter(Boolean);
   const wants = devices.length > 0 ? [`use your ${devices.join(' and ')}`] : [];
   for (const k of keys) {
     const scheme = schemeOfKey(k);
     if (scheme !== null) wants.push(`open ${appName(scheme).replace(/\.app$/i, '') || 'another app'}`); // macOS says `BambuStudio.app`
+    else if (k === 'display-capture') wants.push('ask to share your screen');
     else if (!k.startsWith('media:')) wants.push(WHAT[k] ?? `use ${k}`);
   }
-  return `${host} wants to ${wants.join(' and ')}`;
+  return wants.join(' and ');
+}
+
+const defaultAppName = (s: string): string => `${s}: links`;
+
+/**
+ * A request in a line, for the log, e.g. `meet.google.com wants to use your camera and microphone` or, for an app
+ * link, `makerworld.com wants to open Bambu Studio` (`appName` names the app macOS opens for a scheme).
+ */
+export function describeRequest(origin: string, keys: string[], appName: (scheme: string) => string = defaultAppName): string {
+  return `${hostOf(origin)} wants to ${wantsOf(keys, appName).replace('ask to share your screen', 'share your screen')}`;
+}
+
+/**
+ * The permission sheet: a question naming the site, then which profile asked and what the answer keeps. Screen
+ * sharing says the picker comes next (the site only gets what is picked there). Only Allow with the box ticked is
+ * saved (`storeAnswer`); the rest lasts for this run.
+ */
+export function permissionSheet(
+  origin: string, keys: string[], profile: string, appName: (scheme: string) => string = defaultAppName,
+): { message: string; detail: string; checkboxLabel: string } {
+  const host = hostOf(origin);
+  const lines = [
+    ...(keys.includes('display-capture') ? ['You pick what to share next: a tab, a window or a whole screen. Nothing is shared until you do.'] : []),
+    `Profile: ${profile}`,
+    'Allow with the box ticked is kept. Block, or Allow without it, lasts until you quit Superbrowser.',
+  ];
+  return {
+    message: `Allow ${host} to ${wantsOf(keys, appName)}?`,
+    detail: lines.join('\n'),
+    checkboxLabel: `Always allow on ${host} in this profile`,
+  };
 }
 
 /** The origin decisions are stored under, or null for pages that are not http(s) (file:, about:, data:…), which are never asked. */
@@ -98,7 +129,7 @@ export function verdictFor(saved: Permissions, run: Permissions, dir: string, or
 }
 
 /**
- * Where a sheet's answer goes: Allow with "Remember for this site" is saved; Block (remembered or not)
+ * Where a sheet's answer goes: Allow with "Always allow" ticked is saved; Block (remembered or not)
  * and an Allow for this time only last for this run. Inputs are left untouched.
  */
 export function storeAnswer(

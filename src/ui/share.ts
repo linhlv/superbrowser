@@ -104,7 +104,7 @@ sb.onShareScreens((r: ShareScreens) => {
   screensPane.replaceChildren();
   if (r.status !== 'ok') {
     const note = el('div', 'note', r.status === 'denied'
-      ? 'Superbrowser needs permission to record your screen. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording, then reopen Superbrowser.'
+      ? 'Superbrowser needs permission to record your screen. Turn it on in System Settings › Privacy & Security › Screen & System Audio Recording (if it isn\'t listed, click + and add Superbrowser from Applications), then quit and reopen Superbrowser.'
       : 'Screens and windows could not be listed.');
     screensPane.append(note);
     if (r.status === 'denied') {

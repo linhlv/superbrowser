@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppState, Decision } from './appState.ts';
 import {
-  decide, describeRequest, permissionKeys, policyFor, PromptQueue, remember, siteOrigin, storeAnswer, verdictFor,
+  decide, describeRequest, permissionKeys, permissionSheet, policyFor, PromptQueue, remember, siteOrigin, storeAnswer, verdictFor,
   type PermissionPrompt,
 } from './permissions.ts';
 
@@ -104,6 +104,27 @@ test('describeRequest: an app link names the app, or the scheme when the app is 
 
 test('describeRequest: keeps a non-default port', () => {
   assert.equal(describeRequest('http://localhost:3000', ['notifications']), 'localhost:3000 wants to show notifications');
+});
+
+test('permissionSheet: asks a question, names the profile, says what the box keeps', () => {
+  const sheet = permissionSheet(MEET, AV, 'Work');
+  assert.equal(sheet.message, 'Allow meet.google.com to use your camera and microphone?');
+  assert.equal(sheet.checkboxLabel, 'Always allow on meet.google.com in this profile');
+  assert.equal(sheet.detail, [
+    'Profile: Work',
+    'Allow with the box ticked is kept. Block, or Allow without it, lasts until you quit Superbrowser.',
+  ].join('\n'));
+});
+
+test('permissionSheet: screen sharing says the picker comes next', () => {
+  const sheet = permissionSheet('https://teams.cloud.microsoft', ['display-capture'], 'Client A');
+  assert.equal(sheet.message, 'Allow teams.cloud.microsoft to ask to share your screen?');
+  assert.match(sheet.detail, /^You pick what to share next: a tab, a window or a whole screen\. Nothing is shared until you do\.\nProfile: Client A\n/);
+});
+
+test('permissionSheet: an app link names the app', () => {
+  const sheet = permissionSheet('https://makerworld.com', ['openExternal:bambustudioopen'], 'Default', () => 'BambuStudio.app');
+  assert.equal(sheet.message, 'Allow makerworld.com to open BambuStudio?');
 });
 
 test('siteOrigin: http(s) pages have an origin, other schemes none', () => {

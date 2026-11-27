@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitThumbnail, offeredKeys, shareGroups, shareSite, sourceIdOfKey, sourceKey, tabIdOfKey, tabKey } from './share.ts';
+import { fitThumbnail, offeredKeys, screensStatus, shareGroups, shareSite, sourceIdOfKey, sourceKey, tabIdOfKey, tabKey } from './share.ts';
 
 const prof = (dir: string) => ({ dir, label: `L ${dir}`, color: '#336699' });
 const tab = (dir: string, id: number, url: string, title = '') => ({ dir, id, url, title, favicon: null, thumbnail: null });
@@ -50,4 +50,14 @@ test('fitThumbnail scales down to fit, never up', () => {
   assert.deepEqual(fitThumbnail({ width: 1000, height: 1000 }, { width: 320, height: 200 }), { width: 200, height: 200 });
   assert.deepEqual(fitThumbnail({ width: 100, height: 50 }, { width: 320, height: 200 }), { width: 100, height: 50 });
   assert.deepEqual(fitThumbnail({ width: 0, height: 50 }, { width: 320, height: 200 }), { width: 0, height: 0 });
+});
+
+test('screensStatus: only granted Screen Recording lists; a failed listing with access is a failure', () => {
+  assert.equal(screensStatus('granted', true), 'ok');
+  assert.equal(screensStatus('granted', false), 'failed');
+  // Electron says denied before macOS was ever asked: the listing is what asks, and still shows the note after.
+  for (const access of ['denied', 'not-determined', 'restricted', 'unknown']) {
+    assert.equal(screensStatus(access, true), 'denied', access);
+    assert.equal(screensStatus(access, false), 'denied', access);
+  }
 });

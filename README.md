@@ -10,9 +10,9 @@ Requires macOS on Apple Silicon, Google Chrome (for profiles and login import), 
 scripts/build-app.sh --install
 ```
 
-This runs the tests, builds `build/Superbrowser-darwin-arm64/Superbrowser.app` (ad-hoc signed), quits a running Superbrowser and replaces `/Applications/Superbrowser.app` (and removes an older copy in `~/Applications`). Without `--install` it only builds. Run it again to update, for example after bumping Electron (`npm install electron@latest`). The browser's user agent follows Electron's Chromium version automatically.
+This runs the tests, builds `build/Superbrowser-darwin-arm64/Superbrowser.app` (signed with your Apple Development certificate if you have one, else a "Superbrowser Dev" certificate the script makes once in your login keychain), quits a running Superbrowser and replaces `/Applications/Superbrowser.app` (and removes an older copy in `~/Applications`). Without `--install` it only builds. Run it again to update, for example after bumping Electron (`npm install electron@latest`). The browser's user agent follows Electron's Chromium version automatically.
 
-Each build has a new ad-hoc signature, so macOS forgets Superbrowser's camera, microphone and screen recording permissions after every rebuild or reinstall, and asks again the next time a site uses them.
+Every build is signed with the same certificate, so macOS keeps Superbrowser's camera, microphone and Screen Recording permissions across rebuilds and reinstalls. With an Apple Development certificate (free with an Apple ID: Xcode › Settings › Accounts › Manage Certificates › + › Apple Development) it also keeps Superbrowser's access to its "Superbrowser Safe Storage" keychain key; with only the self-signed one, macOS asks for your login password once after each reinstall (choose Always Allow), because the keychain recognises apps without a Team ID by their exact build. The first build with a new certificate asks for all of these once more. `SUPERBROWSER_SIGN_IDENTITY` (a certificate name or SHA-1) picks another one.
 
 Superbrowser keeps its data in `~/Library/Application Support/Superbrowser`:
 
@@ -109,7 +109,7 @@ Popup windows (for example "Sign in with Google") show the address's host and th
 
 The sidebar's Downloads list shows only the shown profile's downloads, so other profiles' file names don't appear on a shared screen. A finished download's × (or Delete on its focused row) takes it off the list; the file stays in `~/Downloads`. A downloaded PDF (a site's "Download PDF" button, an email attachment) is saved to `~/Downloads` and opens in a new tab of its profile with Chromium's PDF viewer, at most 5 a minute per profile (the rest are only saved); saving a PDF you are viewing doesn't open it again. If its profile isn't on screen, the tab waits there and the "Downloaded" notification still appears. Clicking a finished PDF in the list (or Return on it) opens it in a tab too; ⌘Return shows any download in Finder. The tab's address is `superbrowser-pdf://…/name.pdf`, never `file://`: it shows only that one PDF and can't read other files.
 
-Sites ask before using the camera, microphone, screen sharing, notifications, location or the clipboard. The answer is per profile and per site. Allow with "Remember for this site" is saved. Block lasts until you quit.
+Sites ask before using the camera, microphone, screen sharing, notifications, location or the clipboard. The answer is per profile and per site. The sheet asks "Allow <site> to …?" and names the profile. Allow with "Always allow on <site> in this profile" ticked is saved; Block, or Allow with it unticked, lasts until you quit. For screen sharing, the picker comes next: nothing is shared until you pick something there.
 
 ## Passwords
 

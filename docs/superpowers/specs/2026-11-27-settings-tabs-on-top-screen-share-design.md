@@ -30,7 +30,7 @@ The user asked for a Settings window with two choices:
 **Screen sharing.**
 - **Request flow:** every profile session's display-media handler calls `SharePicker.request` (`sharePicker.ts`). With the macOS picker selected, `useSystemPicker` is on and the handler runs only where macOS has no picker.
 - **The sheet** (`share.html`) is modal over the asking page's window. Its Tabs view lists every visible profile's live tabs, grouped in bar order (`core/share.ts`), each with a thumbnail from `capturePage`. A tab that isn't on screen shows its icon instead.
-- **Screens and windows** are listed only when that view is chosen (`desktopCapturer`, which makes macOS ask for Screen Recording the first time). Superbrowser's own windows are left out.
+- **Screens and windows** are listed only when that view is chosen (`desktopCapturer`, which makes macOS ask for Screen Recording the first time; it always runs, because Electron reports `denied` before macOS was ever asked, `screensStatus`). Superbrowser's own windows are left out.
 - **Sharing a tab:** the stream is the tab's `mainFrame` as video. When the page asked for audio and "Also share tab audio" is ticked, the tab's audio goes too, with local echo so the tab stays audible.
 - **Only offered items:** a pick must be a key the sheet was shown (`offeredKeys`).
 - **One sheet at a time:** a second request while a sheet is open is refused. Closing the sheet, Cancel, Esc, or the asking page going away refuses the request.

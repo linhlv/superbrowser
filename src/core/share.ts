@@ -32,6 +32,17 @@ function hostOf(url: string): string {
   }
 }
 
+/**
+ * What the picker's Screens and Windows tab shows, after listing them (`listed`: the listing worked). Screen Recording
+ * (`access`, Electron's `getMediaAccessStatus('screen')`) must be granted; Electron reports `denied` even before macOS
+ * was ever asked, and only the listing itself makes macOS ask and add Superbrowser to its list, so the listing always
+ * runs first.
+ */
+export function screensStatus(access: string, listed: boolean): 'ok' | 'denied' | 'failed' {
+  if (access !== 'granted') return 'denied';
+  return listed ? 'ok' : 'failed';
+}
+
 /** What the picker calls the page asking to share: its host, else its origin as given. */
 export function shareSite(securityOrigin: string): string {
   return hostOf(securityOrigin) || securityOrigin || 'This page';

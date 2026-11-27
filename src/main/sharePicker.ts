@@ -2,7 +2,7 @@ import {
   BrowserWindow, desktopCapturer, shell, systemPreferences, webContents as allContents,
   type DesktopCapturerSource, type DisplayMediaRequestHandlerHandlerRequest, type NativeImage, type Streams, type WebContents,
 } from 'electron';
-import { fitThumbnail, offeredKeys, shareGroups, shareSite, sourceIdOfKey, sourceKey, tabIdOfKey, type ShareProfile } from '../core/share.ts';
+import { fitThumbnail, offeredKeys, screensStatus, shareGroups, shareSite, sourceIdOfKey, sourceKey, tabIdOfKey, type ShareProfile } from '../core/share.ts';
 import { parseUiCommand, acceptsCommand } from '../core/uiProtocol.ts';
 import { IPC, type ShareGroup, type ShareItem, type ShareOffer, type ShareScreens } from '../shared/types.ts';
 import { loadOwnPage, ownPagePreferences } from './browserWindow.ts';
@@ -56,12 +56,14 @@ export class SharePicker {
     const { log } = this.ctx;
     const requester = request.frame ? allContents.fromFrame(request.frame) ?? null : null;
     if (!request.videoRequested || this.pending !== null || !requester || requester.isDestroyed()) {
-      log(`screen sharing refused for ${request.securityOrigin} in profile ${dir}${this.pending ? ': a picker is already open' : ''}`);
+      const why = !request.videoRequested ? 'no video asked' : this.pending ? 'a picker is already open' : 'the asking page is gone';
+      log(`screen sharing refused for ${request.securityOrigin} in profile ${dir}: ${why}`);
       callback(null);
       return;
     }
     const parent = BrowserWindow.fromWebContents(requester) ?? this.ctx.mainWindow();
     if (!parent || parent.isDestroyed()) {
+      log(`screen sharing refused for ${request.securityOrigin} in profile ${dir}: no window`);
       callback(null);
       return;
     }
@@ -79,6 +81,7 @@ export class SharePicker {
       answer: (streams) => {
         if (answered) return;
         answered = true;
+        log(`share picker for ${request.securityOrigin} in profile ${dir}: ${streams ? 'shared' : 'nothing shared'}`);
         callback(streams);
       },
     };
@@ -105,7 +108,12 @@ export class SharePicker {
       }
     });
     loadOwnPage(wc, 'share.html', log);
-    sheet.once('ready-to-show', () => { if (!sheet.isDestroyed()) sheet.show(); });
+    log(`share picker opening for ${request.securityOrigin} in profile ${dir}${request.audioRequested ? ' (audio asked)' : ''}`);
+    sheet.once('ready-to-show', () => {
+      if (sheet.isDestroyed()) return;
+      sheet.show();
+      log('share picker shown');
+    });
     void this.offer(request.securityOrigin, request.audioRequested).then((offer) => {
       pending.groups = offer.groups;
       pending.offered = offeredKeys(offer.groups);
@@ -126,26 +134,31 @@ export class SharePicker {
     return { site: shareSite(origin), audio, groups: shareGroups(this.ctx.profiles(), tabs) };
   }
 
-  /** Screens and windows (the first call makes macOS ask for Screen Recording); our own windows are left out. */
+  /**
+   * Screens and windows; our own windows are left out. Always lists first, whatever Electron says about access: it says
+   * `denied` before macOS was ever asked, and the listing is what makes macOS ask and add Superbrowser to System
+   * Settings › Screen & System Audio Recording (`screensStatus`).
+   */
   private async sendScreens(p: Pending): Promise<void> {
-    let reply: ShareScreens;
-    if (systemPreferences.getMediaAccessStatus('screen') === 'denied') {
-      reply = { status: 'denied', screens: [], windows: [] };
-    } else {
-      try {
-        const own = new Set(BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()));
-        const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: THUMB, fetchWindowIcons: false });
-        const item = (s: DesktopCapturerSource): ShareItem => ({
-          key: sourceKey(s.id), title: s.name, subtitle: '', favicon: null, thumbnail: s.thumbnail.isEmpty() ? null : s.thumbnail.toDataURL(),
-        });
-        const screens = sources.filter((s) => s.id.startsWith('screen:')).map(item);
-        const windows = sources.filter((s) => s.id.startsWith('window:') && !own.has(s.id)).map(item);
-        reply = { status: 'ok', screens, windows };
-      } catch (e) {
-        this.ctx.log(`desktopCapturer failed: ${e instanceof Error ? e.message : String(e)}`);
-        reply = { status: systemPreferences.getMediaAccessStatus('screen') === 'granted' ? 'failed' : 'denied', screens: [], windows: [] };
-      }
+    let screens: ShareItem[] = [];
+    let windows: ShareItem[] = [];
+    let listed = false;
+    try {
+      const own = new Set(BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()));
+      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: THUMB, fetchWindowIcons: false });
+      const item = (s: DesktopCapturerSource): ShareItem => ({
+        key: sourceKey(s.id), title: s.name, subtitle: '', favicon: null, thumbnail: s.thumbnail.isEmpty() ? null : s.thumbnail.toDataURL(),
+      });
+      screens = sources.filter((s) => s.id.startsWith('screen:')).map(item);
+      windows = sources.filter((s) => s.id.startsWith('window:') && !own.has(s.id)).map(item);
+      listed = true;
+    } catch (e) {
+      this.ctx.log(`desktopCapturer failed: ${e instanceof Error ? e.message : String(e)}`);
     }
+    const access = systemPreferences.getMediaAccessStatus('screen');
+    const status = screensStatus(access, listed);
+    this.ctx.log(`share picker: Screen Recording ${access}, ${screens.length} screens and ${windows.length} windows listed: ${status}`);
+    const reply: ShareScreens = status === 'ok' ? { status, screens, windows } : { status, screens: [], windows: [] };
     if (this.pending !== p) return;
     p.offered = offeredKeys(p.groups, [...reply.screens, ...reply.windows]);
     const wc = p.sheet.webContents;

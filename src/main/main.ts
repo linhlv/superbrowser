@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, Menu, Notification, safeStorage, systemPreferences, type WebContents, type WebContentsView } from 'electron';
 import { isWebUrl, toNavigableUrl } from '../core/address.ts';
@@ -42,7 +43,26 @@ import { TabManager } from './tabManager.ts';
 
 app.userAgentFallback = userAgent(chromeMajor(process.versions.chrome));
 
-const log = (msg: string): void => console.error(`Superbrowser: ${msg}`);
+/** Kept across runs (the packaged app's stderr goes nowhere): ~/Library/Logs/Superbrowser/main.log, the run before in main.old.log. */
+let logFile: fs.WriteStream | null = null; // opened once this is the only instance (see the end)
+const log = (msg: string): void => {
+  console.error(`Superbrowser: ${msg}`);
+  logFile?.write(`${new Date().toISOString()} ${msg}\n`);
+};
+
+function openLogFile(): fs.WriteStream | null {
+  try {
+    const dir = app.getPath('logs');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'main.log');
+    if (fs.existsSync(file)) fs.renameSync(file, path.join(dir, 'main.old.log'));
+    const stream = fs.createWriteStream(file, { flags: 'a' });
+    stream.on('error', () => {}); // logging must never take the app down
+    return stream;
+  } catch {
+    return null;
+  }
+}
 
 /** For logging an untrusted IPC payload: never throws, never huge. */
 function describe(value: unknown): string {
@@ -175,6 +195,7 @@ function start(): void {
         tabs: snap.tabs.map((t) => ({ ...t, ...tabPinState(state.pins, snap.dir, t.url) })),
         activeTabId: snap.activeTabId,
         url: snap.url,
+        addressUrl: snap.addressUrl,
         canGoBack: snap.canGoBack,
         canGoForward: snap.canGoForward,
         canBookmark,
@@ -1021,5 +1042,9 @@ function start(): void {
   }).catch(logFailure('starting'));
 }
 
-if (app.requestSingleInstanceLock()) start();
-else app.quit();
+if (app.requestSingleInstanceLock()) {
+  logFile = openLogFile();
+  start();
+} else {
+  app.quit();
+}

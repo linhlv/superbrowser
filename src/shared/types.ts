@@ -20,6 +20,8 @@ export type UiState = {
   activeProfile: string;
   tabs: UiTab[]; activeTabId: number | null;
   url: string; canGoBack: boolean; canGoForward: boolean;
+  /** What the address field shows: `url`, or the URL of a load the user started, until it commits (`addressUrl`). */
+  addressUrl: string;
   /** The address bar's star: the shown page can be bookmarked (a web page) and is bookmarked in this profile. */
   canBookmark: boolean; bookmarked: boolean;
   sidebarVisible: boolean; showNames: boolean;

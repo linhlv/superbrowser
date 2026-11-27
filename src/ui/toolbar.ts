@@ -46,7 +46,7 @@ address.addEventListener('mousedown', (e) => {
   if (document.activeElement !== address) { e.preventDefault(); address.focus(); }
 });
 address.addEventListener('focus', () => address.select());
-const suggestions = setupSuggestions({ address, list, sb, currentUrl: () => current?.url ?? '', onToggle: reportHeight });
+const suggestions = setupSuggestions({ address, list, sb, currentUrl: () => current?.addressUrl ?? '', onToggle: reportHeight });
 sb.onFocusAddress(() => { address.focus(); address.select(); });
 sb.onLibrary((r) => { if (r.kind === 'suggestions') suggestions.onReply(r); });
 
@@ -103,7 +103,7 @@ function setStar(s: UiState): void {
 sb.onState((s) => {
   if (current !== null && current.activeProfile !== s.activeProfile) suggestions.close();
   current = s;
-  if (document.activeElement !== address) address.value = s.url;
+  if (document.activeElement !== address) address.value = s.addressUrl;
   backBtn.disabled = !s.canGoBack;
   forwardBtn.disabled = !s.canGoForward;
   reloadBtn.disabled = s.activeTabId === null;
