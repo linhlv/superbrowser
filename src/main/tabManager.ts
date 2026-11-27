@@ -302,6 +302,27 @@ export class TabManager {
     }
   }
 
+  /**
+   * For the screen-share picker: every visible profile's tabs that have a live page (lazy ones not loaded yet have
+   * nothing to share), in profile then tab order.
+   */
+  liveTabs(): { dir: string; id: number; title: string; url: string; favicon: string | null; contents: WebContents }[] {
+    const out: { dir: string; id: number; title: string; url: string; favicon: string | null; contents: WebContents }[] = [];
+    for (const dir of this.dirs) {
+      for (const t of this.profiles.get(dir)?.tabs ?? []) {
+        const contents = openContents(this.views.get(t.id));
+        if (contents) out.push({ dir, id: t.id, title: t.title, url: t.url, favicon: this.iconOf(dir, t), contents });
+      }
+    }
+    return out;
+  }
+
+  /** Tab `id`'s live page if it belongs to a visible profile, else null. */
+  liveContents(id: number): WebContents | null {
+    const dir = this.dirOf(id);
+    return dir !== null && this.dirs.includes(dir) ? openContents(this.views.get(id)) : null;
+  }
+
   activeWebContents(): WebContents | null {
     const id = this.activeTab()?.id;
     return id === undefined ? null : openContents(this.views.get(id));

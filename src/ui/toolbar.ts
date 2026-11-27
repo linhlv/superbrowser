@@ -1,6 +1,7 @@
 import type { SuperbrowserApi } from '../preload/ui.ts';
 import { setupSuggestions } from './parts/suggestions.ts';
 import { fillIcons, icon } from './parts/icons.ts';
+import { isTopPanel } from '../core/sections.ts';
 import type { UiState } from '../shared/types.ts';
 
 declare global {
@@ -20,6 +21,8 @@ const backBtn = byId<HTMLButtonElement>('back');
 const forwardBtn = byId<HTMLButtonElement>('forward');
 const reloadBtn = byId<HTMLButtonElement>('reload');
 const starBtn = byId<HTMLButtonElement>('star');
+const tools = byId('tools');
+const panelButtons = Array.from(tools.querySelectorAll<HTMLButtonElement>('button[data-panel]'));
 
 let current: UiState | null = null;
 fillIcons(document);
@@ -61,6 +64,30 @@ reloadBtn.addEventListener('click', () => sb.send({ type: 'reload' }));
 starBtn.addEventListener('mousedown', (e) => e.preventDefault());
 starBtn.addEventListener('click', () => sb.send({ type: 'toggleBookmark' }));
 
+// Tabs on top: each button opens its panel over the page, or closes it. A press must not take focus from the field
+// being edited; the panel itself takes the keyboard when it opens.
+for (const b of panelButtons) {
+  b.addEventListener('mousedown', (e) => e.preventDefault());
+  b.addEventListener('click', () => {
+    const panel = b.dataset['panel'];
+    if (isTopPanel(panel)) sb.send({ type: 'togglePanel', panel });
+  });
+}
+
+function setTools(s: UiState): void {
+  tools.hidden = s.settings.tabsPosition !== 'top';
+  // Sidebar on the right: the traffic lights sit over the strip's left end (toolbar.css leaves them room).
+  document.body.classList.toggle('winbtns', s.settings.tabsPosition === 'right');
+  for (const b of panelButtons) {
+    const panel = b.dataset['panel'];
+    b.setAttribute('aria-expanded', String(s.openPanel === panel));
+    if (panel === 'downloads') {
+      b.hidden = s.downloads.length === 0 && s.openPanel !== 'downloads';
+      b.classList.toggle('busy', s.downloads.some((d) => d.state === 'progressing'));
+    }
+  }
+}
+
 function setStar(s: UiState): void {
   starBtn.hidden = !s.canBookmark;
   const state = s.bookmarked ? 'on' : 'off';
@@ -81,4 +108,5 @@ sb.onState((s) => {
   forwardBtn.disabled = !s.canGoForward;
   reloadBtn.disabled = s.activeTabId === null;
   setStar(s);
+  setTools(s);
 });

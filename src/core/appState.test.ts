@@ -77,3 +77,10 @@ test('decodeState: pins decode tolerantly', () => {
 test('decodeState: passwords survives in openSections', () => {
   assert.deepEqual(decodeState({ openSections: ['passwords', 'bookmarks'] }).openSections, ['bookmarks', 'passwords']);
 });
+
+test('decodeState: settings decode tolerantly, other fields kept', () => {
+  const s = decodeState({ showNames: true, settings: { tabsPosition: 'top', sharePicker: 'nope' } });
+  assert.deepEqual(s.settings, { tabsPosition: 'top', sharePicker: 'superbrowser' });
+  assert.equal(s.showNames, true);
+  assert.deepEqual(decodeState({ settings: 'top' }).settings, { tabsPosition: 'left', sharePicker: 'superbrowser' });
+});

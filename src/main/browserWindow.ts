@@ -1,8 +1,10 @@
 import path from 'node:path';
-import { app, BrowserWindow, screen, WebContentsView, type WebContents } from 'electron';
+import { app, BrowserWindow, screen, WebContentsView, type WebContents, type WebPreferences } from 'electron';
 import type { AppState, Rect } from '../core/appState.ts';
-import { findBarBounds, restoreBounds, tabBounds, toolbarBounds, TOP_H } from '../core/layout.ts';
-import { IPC, type FindResult } from '../shared/types.ts';
+import {
+  findBarBounds, panelBounds, restoreBounds, tabBounds, toolbarBounds, TOP_H, type LayoutMode,
+} from '../core/layout.ts';
+import { IPC, type FindResult, type TopPanel, type TopPanelRequest } from '../shared/types.ts';
 import type { TabManager } from './tabManager.ts';
 
 const DEFAULT_SIZE = { width: 1400, height: 900 };
@@ -20,15 +22,13 @@ export function createBrowserWindow(state: AppState): BrowserWindow {
   });
 }
 
-/** A view showing one of our own pages (`dist/ui/<file>`) with the UI preload. */
-function createPageView(win: BrowserWindow, file: string, log: (msg: string) => void): WebContentsView {
-  const dist = path.join(app.getAppPath(), 'dist');
-  const view = new WebContentsView({
-    webPreferences: { preload: path.join(dist, 'preload', 'ui.cjs'), contextIsolation: true, sandbox: true },
-  });
-  view.setBackgroundColor('#00000000'); // whatever is below shows until the page paints
-  win.contentView.addChildView(view);
-  const wc = view.webContents;
+/** Web preferences of our own pages (`dist/ui/*.html`): the UI preload, isolated and sandboxed. */
+export function ownPagePreferences(): WebPreferences {
+  return { preload: path.join(app.getAppPath(), 'dist', 'preload', 'ui.cjs'), contextIsolation: true, sandbox: true };
+}
+
+/** Loads our page `file` (`dist/ui/<file>`) into `wc`, which then only ever shows it; problems are logged. */
+export function loadOwnPage(wc: WebContents, file: string, log: (msg: string) => void): void {
   // It only ever shows our page: a dropped file or link must not navigate it away.
   wc.on('will-navigate', (e) => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -37,7 +37,15 @@ function createPageView(win: BrowserWindow, file: string, log: (msg: string) => 
   });
   wc.on('preload-error', (_e, preloadPath, error) => log(`${file} preload ${preloadPath} failed: ${error.message}`));
   wc.on('render-process-gone', (_e, details) => log(`${file} renderer gone: ${details.reason}`));
-  wc.loadFile(path.join(dist, 'ui', file)).catch((e: unknown) => log(`${file} failed to load: ${String(e)}`));
+  wc.loadFile(path.join(app.getAppPath(), 'dist', 'ui', file)).catch((e: unknown) => log(`${file} failed to load: ${String(e)}`));
+}
+
+/** A view showing one of our own pages (`dist/ui/<file>`) with the UI preload. */
+function createPageView(win: BrowserWindow, file: string, log: (msg: string) => void): WebContentsView {
+  const view = new WebContentsView({ webPreferences: ownPagePreferences() });
+  view.setBackgroundColor('#00000000'); // whatever is below shows until the page paints
+  win.contentView.addChildView(view);
+  loadOwnPage(view.webContents, file, log);
   return view;
 }
 
@@ -60,7 +68,7 @@ export class Toolbar {
   private readonly win: BrowserWindow;
   /** What the page asked for: 0 for just the strip, else the height down to the suggestions card. */
   private height = 0;
-  private sidebarVisible = true;
+  private mode: LayoutMode = { tabsPosition: 'left', sidebarVisible: true };
 
   constructor(win: BrowserWindow, log: (msg: string) => void) {
     this.win = win;
@@ -79,7 +87,7 @@ export class Toolbar {
     this.height = height;
     if (this.expanded && !wasExpanded) this.win.contentView.addChildView(this.view); // to the top
     else if (!this.expanded && wasExpanded) this.win.contentView.addChildView(this.view, 1); // back above the UI view
-    this.layout(this.sidebarVisible);
+    this.layout(this.mode);
   }
 
   /**
@@ -95,11 +103,11 @@ export class Toolbar {
     this.view.setVisible(!on);
   }
 
-  layout(sidebarVisible: boolean): void {
-    this.sidebarVisible = sidebarVisible;
+  layout(mode: LayoutMode): void {
+    this.mode = mode;
     if (this.win.isDestroyed()) return;
     const [width = 0, height = 0] = this.win.getContentSize();
-    this.view.setBounds(toolbarBounds({ width, height }, sidebarVisible, this.height));
+    this.view.setBounds(toolbarBounds({ width, height }, mode, this.height));
   }
 }
 
@@ -191,13 +199,93 @@ export class FindBar {
   }
 }
 
+/**
+ * With tabs on top: Bookmarks, History, Passwords or Downloads dropped down from its toolbar button over the page's
+ * top-right corner (`panel.html`, the same lists as the sidebar's). Hidden while closed; raised to the top when shown.
+ * It closes on Esc, on its button or shortcut again, when a row opens a page, and when the keyboard moves elsewhere in
+ * the window (a click on the page, the toolbar or the tabs). It stays open while the window itself is inactive, so a
+ * sheet it asks for (delete a password, a folder) or a switch to another app doesn't close it.
+ */
+export class Panel {
+  readonly view: WebContentsView;
+  private readonly win: BrowserWindow;
+  private shown: TopPanel | null = null;
+  /** What the page asked for (its content's height); kept within the page by `panelBounds`. */
+  private height = 560;
+  private tab: Rect = { x: 0, y: 0, width: 0, height: 0 };
+  /** The panel that last closed because it lost the keyboard, and when (a press on its own button does that first). */
+  lastBlurClose: { panel: TopPanel; at: number } | null = null;
+  /** Called after the panel opened or closed (main pushes state so the toolbar button follows). */
+  onChange: () => void = () => {};
+  /** Where the keyboard goes when the panel closes while holding it. */
+  focusPage: () => void = () => {};
+
+  constructor(win: BrowserWindow, log: (msg: string) => void) {
+    this.win = win;
+    this.view = createPageView(win, 'panel.html', log);
+    this.view.setVisible(false);
+    this.view.setBorderRadius(10);
+    const wc = this.view.webContents;
+    wc.on('blur', () => {
+      // After the focus has settled: still in this window, but no longer in the panel.
+      setTimeout(() => {
+        const open = this.shown;
+        if (open === null || this.win.isDestroyed() || !this.win.isFocused() || wc.isDestroyed() || wc.isFocused()) return;
+        this.lastBlurClose = { panel: open, at: Date.now() };
+        this.close();
+      }, 0);
+    });
+    wc.on('render-process-gone', () => this.close());
+  }
+
+  get open(): TopPanel | null { return this.shown; }
+
+  /** Shows `request.panel` (or switches to it) and gives it the keyboard. */
+  show(request: TopPanelRequest): void {
+    const was = this.shown;
+    this.shown = request.panel;
+    this.lastBlurClose = null;
+    this.win.contentView.addChildView(this.view); // to the top
+    this.layout(this.tab);
+    this.view.setVisible(true);
+    this.view.webContents.focus();
+    this.send(request);
+    if (was !== request.panel) this.onChange();
+  }
+
+  close(): void {
+    if (this.shown === null) return;
+    const hadKeyboard = !this.view.webContents.isDestroyed() && this.view.webContents.isFocused();
+    this.shown = null;
+    this.view.setVisible(false);
+    this.send(null);
+    if (hadKeyboard) this.focusPage();
+    this.onChange();
+  }
+
+  setHeight(height: number): void {
+    this.height = height;
+    this.layout(this.tab);
+  }
+
+  layout(tab: Rect): void {
+    this.tab = tab;
+    if (this.shown !== null) this.view.setBounds(panelBounds(tab, this.height));
+  }
+
+  private send(request: TopPanelRequest | null): void {
+    if (!this.view.webContents.isDestroyed()) this.view.webContents.send(IPC.topPanel, request);
+  }
+}
+
 export function layoutWindow(
-  win: BrowserWindow, ui: WebContentsView, toolbar: Toolbar, findBar: FindBar, tabs: TabManager, sidebarVisible: boolean,
+  win: BrowserWindow, ui: WebContentsView, toolbar: Toolbar, findBar: FindBar, panel: Panel, tabs: TabManager, mode: LayoutMode,
 ): void {
   const [width = 0, height = 0] = win.getContentSize();
   ui.setBounds({ x: 0, y: 0, width, height });
-  toolbar.layout(sidebarVisible);
-  const rect = tabBounds({ width, height }, sidebarVisible);
+  toolbar.layout(mode);
+  const rect = tabBounds({ width, height }, mode);
   tabs.layout(rect);
   findBar.layout(rect);
+  panel.layout(rect);
 }

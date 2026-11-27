@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src http: https: data:">
+<title>Share Your Screen</title>
+<link rel="stylesheet" href="share.css">
+</head>
+<body>
+<header>
+  <h1 id="title">Choose what to share</h1>
+  <div id="kinds" role="tablist" aria-label="What to share">
+    <button type="button" role="tab" id="kind-tabs" aria-selected="true" aria-controls="tabs-pane">Tabs</button>
+    <button type="button" role="tab" id="kind-screens" aria-selected="false" aria-controls="screens-pane">Screens and Windows</button>
+  </div>
+</header>
+<main>
+  <section id="tabs-pane" role="tabpanel" aria-labelledby="kind-tabs">
+    <div class="note" id="tabs-loading">Loading tabs…</div>
+  </section>
+  <section id="screens-pane" role="tabpanel" aria-labelledby="kind-screens" hidden>
+    <div class="note" id="screens-note">Loading screens and windows…</div>
+  </section>
+</main>
+<footer>
+  <label id="audio-opt" hidden><input type="checkbox" id="audio" checked> Also share tab audio</label>
+  <span class="grow"></span>
+  <button type="button" id="cancel">Cancel</button>
+  <button type="button" id="share" class="primary" disabled>Share</button>
+</footer>
+<script src="share.js"></script>
+</body>
+</html>

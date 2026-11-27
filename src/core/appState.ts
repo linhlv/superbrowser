@@ -3,6 +3,7 @@ import { SECTIONS, isSection } from './sections.ts';
 import { decodePins } from './pins.ts';
 import type { Pin } from './pins.ts';
 import { normalizeDisplayName } from './profiles.ts';
+import { decodeSettings, defaultSettings, type Settings } from './settings.ts';
 
 export type Decision = 'allow' | 'deny';
 export type SavedTabs = { tabs: { url: string; title: string }[]; activeIndex: number };
@@ -22,6 +23,7 @@ export type AppState = {
   firstRunDone: boolean;
   displayNames: Record<string, string>;
   pins: Pin[];
+  settings: Settings;
 };
 
 export function defaultState(): AppState {
@@ -40,6 +42,7 @@ export function defaultState(): AppState {
     firstRunDone: false,
     displayNames: {},
     pins: [],
+    settings: defaultSettings(),
   };
 }
 
@@ -141,5 +144,6 @@ export function decodeState(raw: unknown): AppState {
     firstRunDone: bool(raw['firstRunDone'], d.firstRunDone),
     displayNames: decodeDisplayNames(raw['displayNames']),
     pins: decodePins(raw['pins']),
+    settings: decodeSettings(raw['settings']),
   };
 }

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Settings</title>
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<main>
+  <fieldset id="tabs-position">
+    <legend>Tabs, bookmarks, history and passwords</legend>
+    <label class="opt"><input type="radio" name="tabsPosition" value="left">
+      <span><b>Left</b><small>Tabs in the sidebar, with Bookmarks, History and Passwords under them.</small></span></label>
+    <label class="opt"><input type="radio" name="tabsPosition" value="right">
+      <span><b>Right</b><small>The same sidebar, on the window's right side.</small></span></label>
+    <label class="opt"><input type="radio" name="tabsPosition" value="top">
+      <span><b>Top</b><small>Tabs across the top, like Chrome. Bookmarks, History, Passwords and Downloads open from buttons next to the address bar.</small></span></label>
+  </fieldset>
+  <fieldset id="share-picker">
+    <legend>Screen sharing</legend>
+    <label class="opt"><input type="radio" name="sharePicker" value="superbrowser">
+      <span><b>Superbrowser picker</b><small>Share any open tab, from any profile, or a screen or window.</small></span></label>
+    <label class="opt"><input type="radio" name="sharePicker" value="system">
+      <span><b>macOS picker</b><small>Screens and windows only.</small></span></label>
+  </fieldset>
+</main>
+<script src="settings.js"></script>
+</body>
+</html>

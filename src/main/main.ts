@@ -14,15 +14,17 @@ import { createStore } from '../core/store.ts';
 import { sameSavedTabs } from '../core/tabs.ts';
 import { downloadsOf } from '../core/downloads.ts';
 import { bookmarkMenuSpec, historyMenuSpec, loginMenuSpec } from '../core/libraryMenus.ts';
-import { sectionToggle, withSection } from '../core/sections.ts';
+import { sectionToggle, topPanelToggle, withSection } from '../core/sections.ts';
+import { showsWindowButtons, tabsOnTop, windowButtonPosition, type LayoutMode } from '../core/layout.ts';
 import { splitWords } from '../core/searchText.ts';
 import { trailingThrottle } from '../core/throttle.ts';
 import { inlineCompletion, rankSuggestions } from '../core/suggest.ts';
-import { barPins, barProfiles, parseUiCommand } from '../core/uiProtocol.ts';
+import { acceptsCommand, barPins, barProfiles, parseUiCommand, type UiSource } from '../core/uiProtocol.ts';
 import {
-  IPC, type BookmarkNode, type DownloadState, type LibraryReply, type LoginRow, type Section, type UiCommand, type UiState,
+  IPC, type BookmarkNode, type DownloadState, type LibraryReply, type LoginRow, type Section, type TabsPosition, type TopPanel, type UiCommand,
+  type UiState,
 } from '../shared/types.ts';
-import { createBrowserWindow, createUiView, FindBar, layoutWindow, Toolbar } from './browserWindow.ts';
+import { createBrowserWindow, createUiView, FindBar, layoutWindow, Panel, Toolbar } from './browserWindow.ts';
 import { newProfileInChrome, openProfileInChrome, readChromeProfiles } from './chrome.ts';
 import { ImportFlow } from './importFlow.ts';
 import { HistoryRecorder } from './historyRecorder.ts';
@@ -33,7 +35,9 @@ import { isPopupWindow } from './pages.ts';
 import { configurePasswords } from './passwords.ts';
 import { configurePdfFiles, pdfUrlFor, registerPdfScheme } from './pdfFiles.ts';
 import { ProfileManager } from './profileManager.ts';
-import { configureSessions, openListedDownload, removeListedDownload, revealDownload } from './sessions.ts';
+import { configureSessions, openListedDownload, removeListedDownload, revealDownload, setSharePicker } from './sessions.ts';
+import { SettingsWindow } from './settingsWindow.ts';
+import { SharePicker } from './sharePicker.ts';
 import { TabManager } from './tabManager.ts';
 
 app.userAgentFallback = userAgent(chromeMajor(process.versions.chrome));
@@ -77,6 +81,8 @@ function start(): void {
   let remembered: ReadonlyMap<string, number> = new Map();
   /** Set once the UI exists; downloads only start from pages, after that. */
   let pushState = (): void => {};
+  /** Set once the tabs exist; pages (and so screen-share requests) only exist after that. */
+  let picker: SharePicker | null = null;
 
   app.on('second-instance', () => {
     if (!win) return;
@@ -128,7 +134,12 @@ function start(): void {
         const shown = tabs.snapshot().dir === dir;
         if (url === null || tabs.newTab(url, { dir, activate: shown }) === null) log(`could not open the downloaded PDF ${file} in profile ${dir}`);
       },
+      pickDisplayMedia: (request, dir, callback) => {
+        if (picker) picker.request(request, dir, callback);
+        else callback(null);
+      },
     });
+    setSharePicker(state.settings.sharePicker); // before any profile session exists
 
     state.knownProfiles = mergeProfiles(readChromeProfiles(), state.knownProfiles);
 
@@ -137,7 +148,15 @@ function start(): void {
     const ui = createUiView(window, log); // before any tab view, so it stays below them
     const toolbar = new Toolbar(window, log); // right above the UI view, below the tabs (raised while suggesting)
     const findBar = new FindBar(window, log);
-    window.setWindowButtonVisibility(state.sidebarVisible);
+    const panel = new Panel(window, log); // tabs on top: the library lists drop down over the page from here
+    const mode = (): LayoutMode => ({ tabsPosition: state.settings.tabsPosition, sidebarVisible: state.sidebarVisible });
+    /** The traffic lights: where there is room for them (the left sidebar's top, the tab strip or the toolbar's left end). */
+    const placeWindowButtons = (): void => {
+      window.setWindowButtonVisibility(showsWindowButtons(mode()));
+      window.setWindowButtonPosition(windowButtonPosition(mode()));
+    };
+    placeWindowButtons();
+    const settingsWindow = new SettingsWindow(log, (cmd) => run(cmd, null));
 
     pushState = (): void => {
       if (ui.webContents.isDestroyed()) return;
@@ -164,17 +183,26 @@ function start(): void {
         showNames: state.showNames,
         openSections: state.openSections,
         downloads: downloadsOf(downloads, snap.dir), // other profiles' file names stay out of view (screen sharing)
+        settings: state.settings,
+        openPanel: panel.open,
       };
       ui.webContents.send(IPC.state, uiState);
       if (!toolbar.view.webContents.isDestroyed()) toolbar.view.webContents.send(IPC.state, uiState);
+      if (!panel.view.webContents.isDestroyed()) panel.view.webContents.send(IPC.state, uiState);
+      settingsWindow.push(uiState);
     };
     /** Sends to the UI view unless it is gone (the window is closing). */
     const toUi = (channel: string, ...args: unknown[]): void => {
       if (!ui.webContents.isDestroyed()) ui.webContents.send(channel, ...args);
     };
+    /** Sends to the UI view and the panel view (tabs on top), which both show the library lists. */
+    const toLists = (channel: string, ...args: unknown[]): void => {
+      toUi(channel, ...args);
+      if (!panel.view.webContents.isDestroyed()) panel.view.webContents.send(channel, ...args);
+    };
     /** The shown profile's bookmarks or history changed: an open section refetches, the address bar's star follows. */
     const libraryChanged = (): void => {
-      toUi(IPC.libraryChanged);
+      toLists(IPC.libraryChanged);
       pushState();
     };
 
@@ -237,6 +265,12 @@ function start(): void {
       findBar.follow(tabs.activeWebContents()); // switching tab or profile closes the find bar
       pushState();
     }, log, profileName, recorder);
+    picker = new SharePicker({
+      log,
+      mainWindow: () => win,
+      tabs,
+      profiles: () => profiles.visible.map((p) => ({ dir: p.dir, label: profileLabel(p, state.displayNames), color: p.color })),
+    });
     const profiles = new ProfileManager({
       state,
       tabs,
@@ -348,6 +382,7 @@ function start(): void {
         return;
       }
       buildTabMenu({
+        horizontal: tabsOnTop(mode()),
         canPin: pinKey(pin.dir, pin.url) !== null,
         pinned: isPinned(pin),
         canMoveUp: tabs.canMoveTab(id, -1),
@@ -358,15 +393,32 @@ function start(): void {
       }).popup({ window });
     };
 
-    tabs.onFullScreen = (on) => toolbar.setPageFullScreen(on);
-    const relayout = () => layoutWindow(window, ui, toolbar, findBar, tabs, state.sidebarVisible);
+    tabs.onFullScreen = (on) => {
+      toolbar.setPageFullScreen(on);
+      if (on) panel.close();
+    };
+    panel.onChange = () => pushState();
+    panel.focusPage = () => tabs.activeWebContents()?.focus();
+    const relayout = () => layoutWindow(window, ui, toolbar, findBar, panel, tabs, mode());
     relayout();
 
     const setSidebarVisible = (visible: boolean): void => {
       state.sidebarVisible = visible;
       store.save(state);
       relayout();
-      window.setWindowButtonVisibility(visible);
+      placeWindowButtons();
+      pushState();
+    };
+
+    /** Settings › Tabs: the sidebar on the left or right, or a strip on top with the library lists as toolbar panels. */
+    const setTabsPosition = (position: TabsPosition): void => {
+      if (state.settings.tabsPosition === position) return;
+      state.settings = { ...state.settings, tabsPosition: position };
+      store.save(state);
+      panel.close();
+      relayout();
+      placeWindowButtons();
+      rebuildMenu();
       pushState();
     };
 
@@ -382,7 +434,7 @@ function start(): void {
 
     // A visit or title recorded in the shown profile (never another one): an open History section scrolled to the
     // top and not searching refetches its first page. Not libraryChanged, which reloads everything unconditionally.
-    const historyNotice = trailingThrottle(() => toUi(IPC.historyRecorded), HISTORY_NOTICE_MS);
+    const historyNotice = trailingThrottle(() => toLists(IPC.historyRecorded), HISTORY_NOTICE_MS);
     recorder.onRecorded = (dir) => { if (dir === shownDir()) historyNotice.call(); };
 
     /** `fn()`, or `fallback` if it throws (history that can't open, a failed write): logged, and the caller carries on. */
@@ -411,11 +463,29 @@ function start(): void {
       return response === 0;
     };
 
-    /** In the main window even if a popup has focus; the sidebar is shown first if hidden (and the section then opened, never folded). */
-    const showPanel = (panel: Section, mode: 'toggle' | 'show', highlight: number | null): void => {
+    /** Tabs on top: opens, switches or closes the panel dropped down from the toolbar (in the main window). */
+    const toggleTopPanel = (which: TopPanel, how: 'toggle' | 'show', highlight: number | null): void => {
+      const next = topPanelToggle(panel.open, which, how, panel.lastBlurClose, Date.now());
+      if (next === null) {
+        panel.close();
+        return;
+      }
+      window.focus();
+      panel.show({ panel: next, highlight });
+    };
+
+    /**
+     * In the main window even if a popup has focus. In the sidebar, shown first if hidden (and the section then opened,
+     * never folded); with tabs on top, the section's panel.
+     */
+    const showPanel = (section: Section, how: 'toggle' | 'show', highlight: number | null): void => {
+      if (tabsOnTop(mode())) {
+        toggleTopPanel(section, how, highlight);
+        return;
+      }
       const reveal = !state.sidebarVisible;
       if (reveal) setSidebarVisible(true);
-      const r = sectionToggle(state.openSections, panel, mode, highlight, reveal);
+      const r = sectionToggle(state.openSections, section, how, highlight, reveal);
       state.openSections = r.open;
       store.save(state);
       if (r.request.open) {
@@ -544,6 +614,15 @@ function start(): void {
       }).popup({ window });
     };
 
+    /** Rename… and New Folder…: the bookmark's name becomes editable where the Bookmarks list shows (sidebar or panel). */
+    const renameInPlace = (id: number): void => {
+      if (tabsOnTop(mode())) {
+        if (!panel.view.webContents.isDestroyed()) panel.view.webContents.send(IPC.startRename, id);
+      } else {
+        toUi(IPC.startRename, id);
+      }
+    };
+
     /** Deleting a folder with something in it asks first. */
     const deleteBookmark = async (dir: string, node: BookmarkNode): Promise<void> => {
       if (node.kind === 'folder' && node.children.length > 0
@@ -563,11 +642,11 @@ function start(): void {
         switch (choice.id) {
           case 'openInNewTab': if (node.kind === 'url') tabs.newTab(node.url, { dir }); break;
           case 'copyLink': if (node.kind === 'url') clipboard.writeText(node.url); break;
-          case 'rename': toUi(IPC.startRename, id); break;
+          case 'rename': renameInPlace(id); break;
           case 'moveTo': editBookmarks(dir, (t) => moveNode(t, id, choice.folderId)); break;
           case 'newFolder': {
             const added = addFolder(library.bookmarks(dir), id, 'New Folder', Date.now());
-            if (added.id !== null && editBookmarks(dir, () => added.tree)) toUi(IPC.startRename, added.id);
+            if (added.id !== null && editBookmarks(dir, () => added.tree)) renameInPlace(added.id);
             break;
           }
           case 'delete': void deleteBookmark(dir, node).catch(logFailure('deleting a bookmark')); break;
@@ -658,13 +737,19 @@ function start(): void {
       });
     };
 
-    const menuActions: Omit<MenuContext, 'profiles' | 'hiddenProfiles' | 'showNames' | 'pins' | 'activeTabPinned' | 'canPinActiveTab'> = {
+    const menuActions: Omit<MenuContext, 'profiles' | 'hiddenProfiles' | 'showNames' | 'tabsOnTop' | 'pins' | 'activeTabPinned' | 'canPinActiveTab'> = {
       newTab: () => {
         tabs.newTab();
         focusAddress();
       },
       reopenClosedTab: () => tabs.reopenClosedTab(),
       closeTab: () => {
+        // ⌘W closes Settings or the share picker when one has focus.
+        const focused = BrowserWindow.getFocusedWindow();
+        if (focused && !focused.isDestroyed() && (settingsWindow.owns(focused) || picker?.owns(focused))) {
+          focused.close();
+          return;
+        }
         const popup = focusedPopup();
         if (popup) {
           popup.close(); // ⌘W closes the popup (its page may still say "Leave site?")
@@ -684,7 +769,8 @@ function start(): void {
         const page = focusedPopup() ? null : tabs.activeWebContents();
         if (page) findBar.findAgain(page, forward);
       },
-      toggleSidebar: () => setSidebarVisible(!state.sidebarVisible),
+      toggleSidebar: () => { if (!tabsOnTop(mode())) setSidebarVisible(!state.sidebarVisible); },
+      openSettings: () => settingsWindow.open(),
       setShowNames,
       reload: () => {
         const popup = focusedPopup();
@@ -736,13 +822,17 @@ function start(): void {
         profiles: withDisplayNames(profiles.visible, state.displayNames),
         hiddenProfiles: withDisplayNames(profiles.hidden, state.displayNames),
         showNames: state.showNames,
+        tabsOnTop: tabsOnTop(mode()),
         pins: shownPins().map((p) => ({ label: pinLabel(p) })),
         canPinActiveTab: canPin,
         activeTabPinned: pinned,
       }));
     };
 
-    const run = (cmd: UiCommand): void => {
+    /** `from`: the page that sent it, which library replies go back to (null for the Settings window). */
+    const run = (cmd: UiCommand, from: WebContents | null): void => {
+      const reply = (channel: string, payload: unknown): void => { if (from && !from.isDestroyed()) from.send(channel, payload); };
+      const fromPanel = from !== null && from === panel.view.webContents;
       switch (cmd.type) {
         case 'selectProfile': tabs.showProfile(cmd.dir); break;
         case 'profileMenu': profiles.showMenu(cmd.dir); break;
@@ -770,10 +860,13 @@ function start(): void {
         case 'back': tabs.back(); break;
         case 'forward': tabs.forward(); break;
         case 'reload': tabs.reload(); break;
-        case 'toggleSidebar': setSidebarVisible(!state.sidebarVisible); break;
+        case 'toggleSidebar': menuActions.toggleSidebar(); break;
         case 'revealDownload': revealDownload(cmd.id); break;
         case 'removeDownload': removeListedDownload(cmd.id); break;
-        case 'openDownload': openListedDownload(cmd.id); break;
+        case 'openDownload':
+          openListedDownload(cmd.id);
+          if (fromPanel) panel.close();
+          break;
         case 'find': findBar.find(cmd.text, cmd.forward); break;
         case 'findClose': findBar.close(true); break;
         case 'suggest': // from the toolbar view, whose address field shows the suggestions
@@ -782,7 +875,7 @@ function start(): void {
         case 'historyPage':
         case 'bookmarks':
         case 'logins':
-          toUi(IPC.library, libraryReply(cmd));
+          reply(IPC.library, libraryReply(cmd)); // the sidebar or the panel, whichever asked
           break;
         case 'toolbarHeight': toolbar.setHeight(cmd.height); break;
         case 'toolbarClickThrough': {
@@ -799,6 +892,7 @@ function start(): void {
         case 'openUrl':
           if (cmd.newTab) tabs.newTab(cmd.url);
           else tabs.navigate(cmd.url);
+          if (fromPanel) panel.close(); // like Chrome's bookmark and history menus
           break;
         case 'historyMenu': showHistoryMenu(cmd.url); break;
         case 'loginMenu': showLoginMenu(cmd.id); break;
@@ -850,25 +944,41 @@ function start(): void {
           state.openSections = withSection(state.openSections, cmd.section, cmd.open);
           store.save(state);
           break;
+        case 'togglePanel':
+          if (tabsOnTop(mode())) toggleTopPanel(cmd.panel, 'toggle', null);
+          break;
+        case 'closePanel': panel.close(); break;
+        case 'panelHeight': panel.setHeight(cmd.height); break;
+        case 'setTabsPosition': setTabsPosition(cmd.position); break;
+        case 'setSharePicker':
+          state.settings = { ...state.settings, sharePicker: cmd.picker };
+          store.save(state);
+          setSharePicker(cmd.picker);
+          pushState();
+          break;
+        case 'shareScreens':
+        case 'sharePick':
+        case 'shareCancel':
+        case 'shareOpenPrivacy':
+          break; // the share picker's own window handles these (sharePicker.ts)
       }
     };
-    // Validated against the profiles visible right now (profiles.dirs is replaced on every change).
-    const listen = (view: WebContentsView, accepts: (cmd: UiCommand) => boolean): void => {
+    // Validated against the profiles visible right now (profiles.dirs is replaced on every change); each view may send
+    // only its own commands (acceptsCommand).
+    const listen = (view: WebContentsView, source: UiSource): void => {
       view.webContents.ipc.on(IPC.command, (_e, raw: unknown) => {
         const cmd = parseUiCommand(raw, profiles.dirs);
-        if (cmd && accepts(cmd)) run(cmd);
-        else log(`ignored invalid UI command ${describe(raw)}`);
+        if (cmd && acceptsCommand(source, cmd)) run(cmd, view.webContents);
+        else log(`ignored invalid UI command from ${source}: ${describe(raw)}`);
       });
     };
-    const isFind = (cmd: UiCommand) => cmd.type === 'find' || cmd.type === 'findClose';
-    /** Only the toolbar sends these; it also sends back, forward and reload, which the sidebar's menus don't need. */
-    const toolbarOnly = new Set<UiCommand['type']>(['navigate', 'suggest', 'toolbarHeight', 'toolbarClickThrough', 'toggleBookmark']);
-    const isToolbar = (cmd: UiCommand) => toolbarOnly.has(cmd.type) || cmd.type === 'back' || cmd.type === 'forward' || cmd.type === 'reload';
-    listen(ui, (cmd) => !isFind(cmd) && !toolbarOnly.has(cmd.type));
-    listen(toolbar.view, isToolbar);
-    listen(findBar.view, isFind);
+    listen(ui, 'ui');
+    listen(toolbar.view, 'toolbar');
+    listen(findBar.view, 'find');
+    listen(panel.view, 'panel');
     ui.webContents.on('did-finish-load', pushState);
     toolbar.view.webContents.on('did-finish-load', pushState);
+    panel.view.webContents.on('did-finish-load', pushState);
     // Back from Chrome (e.g. after creating a profile there): pick up the new profile.
     window.on('focus', () => profiles.refresh(readChromeProfiles()));
 

@@ -1,3 +1,7 @@
+import type { Settings, TabsPosition, SharePicker } from '../core/settings.ts';
+
+/** The Settings window's values (src/core/settings.ts). */
+export type { Settings, TabsPosition, SharePicker };
 export type Profile = { dir: string; name: string; color: string };
 export type UiProfile = Profile & { shortcut: number | null; initials: string; chromeName: string }; // name is the label (display name or Chrome name)
 export type UiPin = {
@@ -21,6 +25,9 @@ export type UiState = {
   sidebarVisible: boolean; showNames: boolean;
   downloads: DownloadState[];   // the shown profile's only
   openSections: Section[];
+  settings: Settings;
+  /** With tabs on top: the panel dropped down from the toolbar, if any. */
+  openPanel: TopPanel | null;
 };
 export type UiCommand =
   | { type: 'selectProfile'; dir: string } | { type: 'profileMenu'; dir: string }
@@ -53,7 +60,22 @@ export type UiCommand =
   /** The toolbar view's height: the strip, or taller while the address suggestions are open. */
   | { type: 'toolbarHeight'; height: number }
   /** A left click on the toolbar's transparent part over the page (suggestions open), in the toolbar's coordinates. */
-  | { type: 'toolbarClickThrough'; x: number; y: number };
+  | { type: 'toolbarClickThrough'; x: number; y: number }
+  /** With tabs on top: a toolbar button opens or closes its panel. */
+  | { type: 'togglePanel'; panel: TopPanel }
+  /** The panel view: Esc, or a row that opened a page. */
+  | { type: 'closePanel' }
+  /** The panel view's wanted height (its content's, for Downloads). */
+  | { type: 'panelHeight'; height: number }
+  /** The Settings window. */
+  | { type: 'setTabsPosition'; position: TabsPosition } | { type: 'setSharePicker'; picker: SharePicker }
+  /** The screen-share picker: list screens and windows (asks macOS for Screen Recording the first time). */
+  | { type: 'shareScreens' }
+  /** The screen-share picker: share item `key` (one it was offered), with the tab's audio if asked and wanted. */
+  | { type: 'sharePick'; key: string; audio: boolean }
+  | { type: 'shareCancel' }
+  /** The screen-share picker: open System Settings at Screen Recording. */
+  | { type: 'shareOpenPrivacy' };
 export type Suggestion = { url: string; title: string; bookmarked: boolean };
 export type HistoryRow = { url: string; title: string; time: number; day: number; favicon: string | null };
 export type BookmarkNode =
@@ -65,6 +87,18 @@ export type LibraryReply =
   | { kind: 'bookmarks'; seq: number; nodes: BookmarkNode[]; favicons: Record<string, string> }
   | { kind: 'logins'; seq: number; rows: LoginRow[]; never: string[] };
 export type Section = 'bookmarks' | 'history' | 'passwords';
+/** With tabs on top, each library list (and Downloads) is a panel dropped down from its toolbar button. */
+export type TopPanel = Section | 'downloads';
+/** Show this panel in the panel view (tabs on top); for Bookmarks, scroll to and highlight bookmark `highlight`. */
+export type TopPanelRequest = { panel: TopPanel; highlight: number | null };
+/** Something the screen-share picker offers: a tab, a screen or a window. `key` is what `sharePick` sends back. */
+export type ShareItem = { key: string; title: string; subtitle: string; favicon: string | null; thumbnail: string | null };
+/** A visible profile's open tabs, in bar order. */
+export type ShareGroup = { dir: string; label: string; color: string; tabs: ShareItem[] };
+/** What the picker shows first: who asks (`site`), whether they asked for audio, and the tabs. */
+export type ShareOffer = { site: string; audio: boolean; groups: ShareGroup[] };
+/** Screens and windows, or why there are none ('denied': no Screen Recording permission). */
+export type ShareScreens = { status: 'ok' | 'denied' | 'failed'; screens: ShareItem[]; windows: ShareItem[] };
 /** `open` is the section's state after the request; when open, the UI focuses its search. */
 export type PanelRequest = { panel: Section; open: boolean; highlight: number | null };
 export type FindResult = { active: number; matches: number };
@@ -74,6 +108,7 @@ export const IPC = {
   findResult: 'ui:find-result', findFocus: 'ui:find-focus',
   library: 'ui:library', libraryChanged: 'ui:library-changed', panel: 'ui:panel', startRename: 'ui:start-rename',
   historyRecorded: 'ui:history-recorded', editProfileName: 'ui:edit-profile-name',
+  topPanel: 'ui:top-panel', shareOffer: 'ui:share-offer', shareScreens: 'ui:share-screens',
 } as const;
 /** Between the frame preload (src/preload/parts/logins.ts) and main. Main validates with core/logins.ts. */
 export const PAGE_IPC = {

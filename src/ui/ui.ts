@@ -5,11 +5,11 @@ import { setupPasswordsSection } from './parts/passwordsSection.ts';
 import { setupPinBar } from './parts/pinBar.ts';
 import { setupProfileBar } from './parts/profileBar.ts';
 import { setupRowDrag } from './parts/rowDrag.ts';
+import { setupDownloadsList } from './parts/downloadsList.ts';
 import { activatable, el, faviconIcon, isImageUrl, markCurrent } from './parts/dom.ts';
 import { fillIcons, icon } from './parts/icons.ts';
 import { readableTint } from '../core/colors.ts';
-import { downloadProgressText } from '../core/downloadText.ts';
-import type { DownloadState, Section, UiState, UiTab } from '../shared/types.ts';
+import type { Section, UiState, UiTab } from '../shared/types.ts';
 
 declare global {
   interface Window { superbrowser: SuperbrowserApi }
@@ -80,9 +80,10 @@ byId('toggle').addEventListener('click', () => sb.send({ type: 'toggleSidebar' }
 // Tab rows are kept by id and updated in place, so hover (and the × under the mouse) survives state pushes.
 const tabRows = new Map<number, HTMLElement>();
 let tabOrder = '';
-// Drag a row up or down to reorder the tabs; releasing outside the sidebar cancels.
+// Drag a row up or down (tabs on top: a tab left or right) to reorder the tabs; releasing outside the sidebar or strip cancels.
+const tabsOnTop = (): boolean => current?.settings.tabsPosition === 'top';
 const tabDrag = setupRowDrag({
-  list: tabList, scroller: byId('tabs'), zone: byId('side'), axis: 'y', itemClass: 'tab',
+  list: tabList, scroller: byId('tabs'), zone: byId('side'), axis: () => (tabsOnTop() ? 'x' : 'y'), itemClass: 'tab',
   keyOf: (row) => row.dataset['id'] ?? '',
   drop: (id, before) => sb.send({ type: 'reorderTab', id: Number(id), before: before === null ? null : Number(before) }),
 });
@@ -91,7 +92,7 @@ let scrolledToTab: number | null = null; // the active tab last scrolled into vi
 /** Keeps the active tab's row visible in the (possibly capped) tab list. */
 function revealActiveTab(): void {
   const id = current?.activeTabId ?? null;
-  if (id !== null) tabRows.get(id)?.scrollIntoView({ block: 'nearest' });
+  if (id !== null) tabRows.get(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 // The list's height changes when a section opens or folds, the window resizes or the sidebar is shown again.
 new ResizeObserver(revealActiveTab).observe(byId('tabs'));
@@ -170,77 +171,9 @@ function renderTabs(s: UiState): void {
   }
 }
 
-// Download rows are kept by id too; newest first. Clicking a finished PDF's row (or Return on it) opens it in a tab;
-// clicking any other row does nothing. The folder button (or ⌘Return, or Return on a row that isn't a PDF) shows the
-// file in Finder; a finished one's × (or Delete on the focused row) takes it off the list and leaves the file where it is.
+// Downloads at the bottom of the sidebar, only while the list has something (with tabs on top, the Downloads panel).
 const downloadsSection = byId('downloads');
-const downloadList = byId('dllist');
-const downloadRows = new Map<string, HTMLElement>();
-
-function createDownloadRow(id: string): HTMLElement {
-  const row = el('div', 'dl');
-  const remove = el('button', 'x');
-  remove.append(icon('close'));
-  remove.title = 'Remove from List';
-  remove.setAttribute('aria-label', 'Remove from list');
-  remove.tabIndex = -1; // one Tab stop per row: Delete on the focused row does the same
-  const reveal = el('button', 'rv');
-  reveal.append(icon('folder'));
-  reveal.title = 'Show in Finder';
-  reveal.setAttribute('aria-label', 'Show in Finder');
-  reveal.tabIndex = -1; // one Tab stop per row: Return on the focused row does the same
-  const head = el('div', 'h');
-  head.append(el('div', 'f'), reveal, remove);
-  row.append(head, el('progress', ''), el('div', 's'));
-  row.tabIndex = 0;
-  reveal.addEventListener('click', (e) => { e.stopPropagation(); sb.send({ type: 'revealDownload', id }); });
-  remove.addEventListener('click', (e) => { e.stopPropagation(); sb.send({ type: 'removeDownload', id }); });
-  row.addEventListener('click', () => { if (row.classList.contains('openable')) sb.send({ type: 'openDownload', id }); });
-  row.addEventListener('keydown', (e) => {
-    if (e.target === row && e.key === 'Enter' && !e.isComposing && !e.repeat) {
-      e.preventDefault();
-      sb.send({ type: row.classList.contains('openable') && !e.metaKey ? 'openDownload' : 'revealDownload', id });
-      return;
-    }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !remove.hidden) { e.preventDefault(); sb.send({ type: 'removeDownload', id }); }
-  });
-  downloadRows.set(id, row);
-  return row;
-}
-
-const downloadStatus = (d: DownloadState): string =>
-  d.state === 'cancelled' ? 'Cancelled' : d.state === 'interrupted' ? 'Failed' : '';
-
-function updateDownloadRow(row: HTMLElement, d: DownloadState): void {
-  const name = row.querySelector('.f')!;
-  if (name.textContent !== d.filename) name.textContent = d.filename;
-  row.title = d.filename;
-  row.classList.toggle('running', d.state === 'progressing');
-  row.classList.toggle('openable', d.pdf);
-  const bar = row.querySelector('progress')!;
-  bar.hidden = d.state !== 'progressing';
-  row.querySelector<HTMLElement>('.x')!.hidden = d.state === 'progressing'; // a running download is cancelled from the page, not here
-  if (d.total > 0) { bar.max = d.total; bar.value = d.received; } else bar.removeAttribute('value'); // size unknown: indeterminate
-  row.querySelector('.s')!.textContent = d.state === 'progressing' ? downloadProgressText(d.received, d.total) : downloadStatus(d);
-}
-
-function renderDownloads(list: DownloadState[]): void {
-  downloadsSection.hidden = list.length === 0;
-  const newestFirst = [...list].reverse();
-  const seen = new Set<string>();
-  let prev: Element | null = null;
-  for (const d of newestFirst) {
-    const row = downloadRows.get(d.id) ?? createDownloadRow(d.id);
-    updateDownloadRow(row, d);
-    const expected: Element | null = prev ? prev.nextElementSibling : downloadList.firstElementChild;
-    if (expected !== row) downloadList.insertBefore(row, expected);
-    prev = row;
-    seen.add(d.id);
-  }
-  for (const [id, row] of downloadRows) {
-    if (!seen.has(id)) { row.remove(); downloadRows.delete(id); }
-  }
-}
+const downloadsList = setupDownloadsList({ sb, list: byId('dllist') });
 
 sb.onState((s) => {
   const first = current === null;
@@ -249,7 +182,13 @@ sb.onState((s) => {
     history.onProfileChanged();
     passwords.onProfileChanged();
   }
+  const wasTop = tabsOnTop();
   current = s;
+  const top = tabsOnTop();
+  if (top !== wasTop) tabDrag.cancel();
+  // Tabs on top: the sidebar becomes the tab strip (ui.css); its lists live in the panel view instead, so fold them here.
+  document.body.classList.toggle('top', top);
+  document.body.classList.toggle('right', s.settings.tabsPosition === 'right');
   document.body.classList.toggle('collapsed', !s.sidebarVisible);
   document.body.classList.toggle('names', s.showNames);
   const color = s.profiles.find((p) => p.dir === s.activeProfile)?.color;
@@ -258,8 +197,12 @@ sb.onState((s) => {
   renderTabs(s);
   profileBar.render(s);
   pinBar.render(s);
-  renderDownloads(s.downloads);
-  if (!sectionsSettled) {
+  downloadsSection.hidden = s.downloads.length === 0;
+  downloadsList.render(s.downloads);
+  if (top) {
+    for (const section of ['bookmarks', 'history', 'passwords'] as const) sections[section].handle.setOpen(false); // asks for nothing
+    sectionsSettled = false; // back on the left, the saved open sections apply again
+  } else if (!sectionsSettled) {
     sectionsSettled = true;
     for (const section of ['bookmarks', 'history', 'passwords'] as const) setSection(section, s.openSections.includes(section));
   }

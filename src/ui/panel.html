@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src http: https: data:">
+<title>Panel</title>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<main id="card">
+  <section class="sec" id="sec-bookmarks" hidden>
+    <h2 class="pn-h">Bookmarks</h2>
+    <div class="sec-b">
+      <input class="sec-search" type="search" spellcheck="false" autocomplete="off" placeholder="Search bookmarks">
+      <div class="sec-list"></div>
+    </div>
+  </section>
+  <section class="sec" id="sec-history" hidden>
+    <h2 class="pn-h">History</h2>
+    <div class="sec-b">
+      <input class="sec-search" type="search" spellcheck="false" autocomplete="off" placeholder="Search history">
+      <div class="sec-list"></div>
+    </div>
+  </section>
+  <section class="sec" id="sec-passwords" hidden>
+    <h2 class="pn-h">Passwords</h2>
+    <div class="sec-b">
+      <input class="sec-search" type="search" spellcheck="false" autocomplete="off" placeholder="Search passwords">
+      <div class="sec-list"></div>
+    </div>
+  </section>
+  <section id="pn-downloads" hidden>
+    <h2 class="pn-h">Downloads</h2>
+    <div id="dllist"></div>
+    <div class="pempty" id="dlempty" hidden>No downloads</div>
+  </section>
+</main>
+<script src="panel.js"></script>
+</body>
+</html>

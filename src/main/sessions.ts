@@ -1,5 +1,8 @@
 import path from 'node:path';
-import { app, dialog, session, shell, webContents, type BrowserWindow, type Session, type WebContents, type WebPreferences } from 'electron';
+import {
+  app, dialog, session, shell, webContents, type BrowserWindow, type DisplayMediaRequestHandlerHandlerRequest, type Session, type Streams,
+  type WebContents, type WebPreferences,
+} from 'electron';
 import { appLinkKey, appLinkPolicy, appLinkScheme } from '../core/appLinks.ts';
 import type { AppState, Decision } from '../core/appState.ts';
 import { acceptLanguages, parseAcceptCh, platformVersion, withClientHints, type HintValues } from '../core/clientHints.ts';
@@ -8,6 +11,7 @@ import {
   describeRequest, permissionKeys, policyFor, PromptQueue, siteOrigin, storeAnswer, verdictFor,
   type PermissionPrompt, type Verdict,
 } from '../core/permissions.ts';
+import type { SharePicker } from '../core/settings.ts';
 import { PAGE_WEB_PREFERENCES } from '../core/tabs.ts';
 import { Downloads, type DownloadsContext } from './downloads.ts';
 import { servePdfFiles } from './pdfFiles.ts';
@@ -22,13 +26,18 @@ export type SessionContext = DownloadsContext & {
   /** Saved site decisions per profile (only Allows are saved); `setPermissions` stores (and saves) a new value. */
   getPermissions(): AppState['permissions'];
   setPermissions(p: AppState['permissions']): void;
+  /** A page's `getDisplayMedia` that reached us (our picker; or the macOS picker isn't available): answer it. */
+  pickDisplayMedia(request: DisplayMediaRequestHandlerHandlerRequest, dir: string, callback: (streams: Streams | null) => void): void;
 };
 
 let context: SessionContext | null = null;
 let downloads: Downloads | null = null;
 const sessions = new Map<string, Session>();
+const dirOfSession = new WeakMap<Session, string>();
 /** Blocks, and Allows given with "Remember for this site" unchecked: they hold until the app quits. */
 let forThisRun: AppState['permissions'] = {};
+/** Settings › Screen sharing: which picker `getDisplayMedia` shows (applied to every session, new ones included). */
+let sharePicker: SharePicker = 'superbrowser';
 /** Main-frame page loads per tab, so a request from a page that has since gone can be dropped. */
 const navigations = new WeakMap<WebContents, number>();
 const prompts = new PromptQueue(showPermissionSheet, currentVerdict, stillWanted);
@@ -37,6 +46,27 @@ const prompts = new PromptQueue(showPermissionSheet, currentVerdict, stillWanted
 export function configureSessions(ctx: SessionContext): void {
   context = ctx;
   downloads = new Downloads(ctx);
+}
+
+/** Settings › Screen sharing changed (or startup): every profile session uses `picker` from now on. */
+export function setSharePicker(picker: SharePicker): void {
+  sharePicker = picker;
+  for (const s of sessions.values()) installDisplayMedia(s);
+}
+
+/**
+ * Screen sharing. With the macOS picker (macOS 15+) it never reaches the handler; otherwise, and always with ours, the
+ * handler hands the request to Superbrowser's picker, which can also share tabs (of any visible profile).
+ */
+function installDisplayMedia(s: Session): void {
+  const dir = dirOfSession.get(s);
+  s.setDisplayMediaRequestHandler((request, callback) => {
+    if (!context || dir === undefined) {
+      callback(null);
+      return;
+    }
+    context.pickDisplayMedia(request, dir, callback);
+  }, { useSystemPicker: sharePicker === 'system' });
 }
 
 /** The sidebar's Downloads list was clicked: shows that file in Finder (only files Superbrowser saved). */
@@ -61,6 +91,7 @@ export function profileSession(dir: string): Session {
   if (!context) throw new Error('configureSessions() must run before profileSession()');
 
   const s = session.fromPartition('persist:' + dir);
+  dirOfSession.set(s, dir);
   const hints = hintValues();
   // Accept-Language and navigator.languages like Chrome's (each system language, then its base language).
   s.setUserAgent(userAgent(hints.major), acceptLanguages(app.getPreferredSystemLanguages()));
@@ -82,6 +113,7 @@ export function profileSession(dir: string): Session {
     callback({ requestHeaders: withClientHints(details.requestHeaders, details.url, hints, requested) });
   });
   installPermissionHandlers(s, dir);
+  installDisplayMedia(s);
   servePdfFiles(s, dir); // downloaded PDFs' tabs (superbrowser-pdf:), this profile's only
   // Popups and background profiles included: every download of this profile is saved and listed.
   s.on('will-download', (_e, item, wc) => downloads?.track(item, dir, pageUrlOf(wc)));
@@ -161,12 +193,6 @@ function installPermissionHandlers(s: Session, dir: string): void {
     const media = details.mediaType === 'video' || details.mediaType === 'audio' ? [details.mediaType] : undefined;
     return context !== null && verdictFor(context.getPermissions(), forThisRun, dir, origin, permissionKeys(permission, media)) === 'allow';
   });
-
-  // Screen sharing goes through the macOS picker (macOS 15+). Without it there is no picker of our own: refuse.
-  s.setDisplayMediaRequestHandler((_request, callback) => {
-    context?.log('screen sharing needs the macOS system picker (macOS 15 or later); refused');
-    callback(null);
-  }, { useSystemPicker: true });
 }
 
 /**

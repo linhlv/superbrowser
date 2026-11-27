@@ -1,6 +1,7 @@
 import { isWebUrl } from './address.ts';
 import { loginOrigin } from './logins.ts';
-import { isSection } from './sections.ts';
+import { isSection, isTopPanel } from './sections.ts';
+import { isSharePicker, isTabsPosition } from './settings.ts';
 import { initials, profileLabel } from './profiles.ts';
 import { keyOf, pinHost } from './pins.ts';
 import type { Pin } from './pins.ts';
@@ -37,6 +38,9 @@ const isText = (v: unknown, max: number): v is string => typeof v === 'string' &
 /** A pin key (`dir|host`). */
 const isKey = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 2048;
 const isUrl = (v: unknown): v is string => typeof v === 'string' && v.length <= 8192 && isWebUrl(v);
+
+/** A share picker item: `tab:<id>` or `src:<desktopCapturer source id>` (`screen:1:0`, `window:1234:0`). */
+const isShareKey = (v: unknown): v is string => typeof v === 'string' && /^(tab:[1-9][0-9]{0,9}|src:[A-Za-z0-9:._-]{1,200})$/.test(v);
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -123,6 +127,24 @@ export function parseUiCommand(raw: unknown, knownDirs: ReadonlySet<string>): Ui
       const px = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10000;
       return px(x) && px(y) ? { type, x, y } : null;
     }
+    case 'togglePanel':
+      return isTopPanel(raw['panel']) ? { type, panel: raw['panel'] } : null;
+    case 'panelHeight': {
+      const height = raw['height'];
+      return Number.isInteger(height) && (height as number) >= 0 && (height as number) <= 4000 ? { type, height: height as number } : null;
+    }
+    case 'setTabsPosition':
+      return isTabsPosition(raw['position']) ? { type, position: raw['position'] } : null;
+    case 'setSharePicker':
+      return isSharePicker(raw['picker']) ? { type, picker: raw['picker'] } : null;
+    case 'sharePick': {
+      const { key, audio } = raw;
+      return isShareKey(key) && typeof audio === 'boolean' ? { type, key, audio } : null;
+    }
+    case 'closePanel':
+    case 'shareScreens':
+    case 'shareCancel':
+    case 'shareOpenPrivacy':
     case 'addProfileMenu':
     case 'newTab':
     case 'back':
@@ -134,5 +156,41 @@ export function parseUiCommand(raw: unknown, knownDirs: ReadonlySet<string>): Ui
       return { type };
     default:
       return null;
+  }
+}
+
+/** Our pages that send UI commands, each on its own `webContents.ipc`. */
+export type UiSource = 'ui' | 'toolbar' | 'find' | 'panel' | 'settings' | 'share';
+
+const ONLY: Record<Exclude<UiSource, 'ui'>, ReadonlySet<UiCommand['type']>> = {
+  find: new Set(['find', 'findClose']),
+  // Back, forward and reload come from the sidebar's menus too (see below).
+  toolbar: new Set(['navigate', 'suggest', 'toolbarHeight', 'toolbarClickThrough', 'toggleBookmark', 'togglePanel']),
+  panel: new Set(['closePanel', 'panelHeight']),
+  settings: new Set(['setTabsPosition', 'setSharePicker']),
+  share: new Set(['shareScreens', 'sharePick', 'shareCancel', 'shareOpenPrivacy']),
+};
+
+/** What the panel view (tabs on top) shows besides its own commands: the library lists' and the downloads list's. */
+const PANEL_LISTS: ReadonlySet<UiCommand['type']> = new Set([
+  'historyPage', 'bookmarks', 'logins', 'loginMenu', 'deleteLogin', 'removeNever', 'openUrl', 'historyMenu', 'bookmarkMenu',
+  'renameBookmark', 'revealDownload', 'removeDownload', 'openDownload',
+]);
+
+const NAV: ReadonlySet<UiCommand['type']> = new Set(['back', 'forward', 'reload']);
+
+/**
+ * Whether `source` may send `cmd`. Each page sends only what it shows: the find bar find commands; the toolbar
+ * navigation, suggestions, its height, the star and its panel buttons; the panel view its lists and its own height
+ * or closing; the Settings window the settings; the share picker its choice. The UI view (sidebar and bottom bar)
+ * sends everything else, never another page's own commands.
+ */
+export function acceptsCommand(source: UiSource, cmd: UiCommand): boolean {
+  const t = cmd.type;
+  switch (source) {
+    case 'ui': return !Object.values(ONLY).some((only) => only.has(t));
+    case 'toolbar': return ONLY.toolbar.has(t) || NAV.has(t);
+    case 'panel': return ONLY.panel.has(t) || PANEL_LISTS.has(t);
+    default: return ONLY[source].has(t);
   }
 }

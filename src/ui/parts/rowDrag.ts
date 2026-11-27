@@ -15,8 +15,8 @@ export type RowDragOptions = {
   scroller: HTMLElement;
   /** Releasing inside it drops; releasing outside it cancels. */
   zone: HTMLElement;
-  /** 'x': a row (pills, pins); 'y': a column (tab rows). */
-  axis: 'x' | 'y';
+  /** 'x': a row (pills, pins, tabs on top); 'y': a column (tab rows in the sidebar). A function is asked at each press. */
+  axis: 'x' | 'y' | (() => 'x' | 'y');
   /** The class every draggable child of `list` has. */
   itemClass: string;
   /** The item's key (`data-*`), the one sent in `drop`. */
@@ -61,7 +61,8 @@ type Press = {
  */
 export function setupRowDrag(opts: RowDragOptions): { cancel(): void } {
   const { list, scroller, zone, axis, itemClass, keyOf, drop } = opts;
-  const horizontal = axis === 'x';
+  const axisNow = (): boolean => (typeof axis === 'function' ? axis() : axis) === 'x';
+  let horizontal = axisNow(); // fixed for the length of a press
   let press: Press | null = null;
   let suppress = false;
 
@@ -175,6 +176,7 @@ export function setupRowDrag(opts: RowDragOptions): { cancel(): void } {
     }
     const item = e.target instanceof Element ? e.target.closest<HTMLElement>(`.${itemClass}`) : null;
     if (!item || item.parentElement !== list) return;
+    horizontal = axisNow();
     press = {
       pointerId: e.pointerId, item, start: content(e.clientX, e.clientY), clientX: e.clientX, clientY: e.clientY, drag: null, dragged: false,
     };

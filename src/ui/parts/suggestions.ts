@@ -114,7 +114,8 @@ export function setupSuggestions(opts: {
     selected = -1;
     list.replaceChildren(...rows.map((x) => x.el));
     list.style.top = `${address.offsetTop + address.offsetHeight + 4}px`;
-    list.style.left = `${address.offsetLeft}px`; // the card lines up with the field
+    list.style.left = `${address.offsetLeft}px`; // the card lines up with the field…
+    list.style.right = `${Math.max(2, document.documentElement.clientWidth - address.offsetLeft - address.offsetWidth)}px`; // …at both ends (tool buttons may follow it)
     list.hidden = false;
     toggled();
     const c = r.completion;

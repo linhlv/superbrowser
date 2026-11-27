@@ -1,6 +1,6 @@
 # Superbrowser
 
-A macOS browser that shows every Chrome profile in one ordinary window. It has a toolbar above the page (back, forward, reload and the address field), an Arc-style sidebar with the tabs of the current profile, its bookmarks and history in collapsible sections under them, and a profile bar at the bottom: click a profile's pill or press ⌃1…⌃9 to switch, and pin tabs from any profile at its right end. You can give a profile your own display name. Each profile has its own isolated storage, so every profile stays signed in to its own accounts at the same time. Profile names and colours come from Chrome; the bar order is your own. Logins, bookmarks and history can be imported from Chrome so you don't start over. Superbrowser is built on Electron (Chromium) and presents itself to sites as Google Chrome.
+A macOS browser that shows every Chrome profile in one ordinary window. It has a toolbar above the page (back, forward, reload and the address field), an Arc-style sidebar with the tabs of the current profile, its bookmarks and history in collapsible sections under them, and a profile bar at the bottom: click a profile's pill or press ⌃1…⌃9 to switch, and pin tabs from any profile at its right end. You can give a profile your own display name. **Settings** (⌘,) can move the sidebar to the right or put the tabs across the top instead, like Chrome, and choose how screen sharing picks what to share. Each profile has its own isolated storage, so every profile stays signed in to its own accounts at the same time. Profile names and colours come from Chrome; the bar order is your own. Logins, bookmarks and history can be imported from Chrome so you don't start over. Superbrowser is built on Electron (Chromium) and presents itself to sites as Google Chrome.
 
 Requires macOS on Apple Silicon, Google Chrome (for profiles and login import), Node 22 and the Command Line Tools (no Xcode).
 
@@ -16,7 +16,7 @@ Each build has a new ad-hoc signature, so macOS forgets Superbrowser's camera, m
 
 Superbrowser keeps its data in `~/Library/Application Support/Superbrowser`:
 
-- `state.json` holds tabs, window position, profile order, hidden profiles, display names, pinned tabs, open sidebar sections and saved site permissions.
+- `state.json` holds tabs, window position, profile order, hidden profiles, display names, pinned tabs, open sidebar sections, saved site permissions and Settings.
 - `Partitions/` holds each profile's cookies and storage.
 - `Profiles/<profile>/` holds that profile's `history.db` and `bookmarks.json`.
 
@@ -52,6 +52,13 @@ A normal import only adds logins Superbrowser doesn't have yet. It never signs y
 - The sidebar has **Bookmarks** and **History** sections right under the tabs and the New Tab button, folded at first. Click a header (or press ⌥⌘B / ⌘Y) to open or fold it. Both can be open at once; the tab list then takes up to about half the sidebar and each part scrolls on its own. Which sections are open is remembered across launches, for all profiles.
 - Right-click ▸ **Delete from History** in the History section removes every visit to that page, not just the row clicked.
 
+## Settings
+
+**Superbrowser ▸ Settings…** (⌘,) opens a small window; changes apply at once.
+
+- **Tabs, bookmarks, history and passwords: Left, Right or Top.** Left is the sidebar. Right is the same sidebar on the window's right side (the window buttons stay at the top left, before Back; ⌘S still hides it). Top puts the current profile's tabs in a strip across the window's top, next to the window buttons, like Chrome: tabs shrink to fit, then the strip scrolls; drag a tab left or right to reorder it (right-click: **Move Left**, **Move Right**). There is no sidebar then (⌘S does nothing). Buttons at the right of the address bar open **Bookmarks**, **History** and **Passwords** (and **Downloads**, while there are any) as a panel over the page, with the same lists, search and menus as the sidebar's sections; ⌘Y, ⌥⌘B, ⌥⌘P and ⌘D open them too. The panel closes on Esc, on its button again, when you open a page from it, or when you click elsewhere in the window.
+- **Screen sharing: Superbrowser picker or macOS picker.** When a site asks to share your screen (Meet's Present now), the Superbrowser picker lists every open tab of every visible profile, grouped by profile, so a call in one profile can present a doc open in another. Only what the tab shows (and, if **Also share tab audio** is ticked, its sound) is shared; nothing else of the other profile reaches the site. **Screens and Windows** lists those instead (the first time, macOS asks to allow Superbrowser to record the screen). The macOS picker offers screens and windows only. Either way the site's own "share your screen" permission sheet comes first.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -62,15 +69,16 @@ A normal import only adds logins Superbrowser doesn't have yet. It never signs y
 | ⇧⌘T | Reopen the last closed tab |
 | ⌘L | Focus the address field |
 | ⌘W | Close the tab (never the window). In a popup window: close the popup |
-| ⌘S | Hide or show the sidebar |
+| ⌘S | Hide or show the sidebar (not with tabs on top) |
+| ⌘, | Settings |
 | ⌘R | Reload |
 | ⌘[ / ⌘] | Back / Forward |
 | ⌘F, ⌘G, ⇧⌘G | Find in page, next, previous (Esc closes) |
 | ⌘+ (or ⌘=), ⌘−, ⌘0 | Zoom in, out, actual size |
 | ⌃⌘F | Full screen |
-| ⌘Y | Open or fold History in the sidebar |
+| ⌘Y | Open or fold History in the sidebar (tabs on top: open or close its panel) |
 | ⌘D | Bookmark this page |
-| ⌥⌘B | Open or fold Bookmarks in the sidebar |
+| ⌥⌘B | Open or fold Bookmarks in the sidebar (tabs on top: its panel) |
 | ⌥⌘1 … ⌥⌘9 | Open the Nth pinned tab in the bottom bar (Tab ▸ Pinned Tabs) |
 | ⌘P | Print |
 | ⌥⌘I | Developer Tools for the page |
@@ -126,6 +134,7 @@ Superbrowser can remember the passwords you sign in with, separately for each pr
 - **Links to other apps don't open.** `mailto:`, `zoommtg:` and similar links do nothing. Copy the link, or use Chrome.
 - **blob: documents open in a small popup window,** not a tab. An example is a PDF a web app generates (it shows in the popup). Links to PDFs on the web open in the tab with Chromium's PDF viewer, and downloaded PDFs open from `~/Downloads` in a new tab (at a `superbrowser-pdf:` address; if the file is moved or deleted the tab says it is no longer in Downloads).
 - **No popup blocker.** A page can open windows without a click.
+- **The share picker has no preview for tabs that aren't on screen.** They show the site's icon instead. There is also no "Sharing this tab" bar like Chrome's; the site shows its own.
 - **A hidden profile's open tabs keep running.** They are muted while the profile is hidden.
 - **A click on the page while address suggestions are open is passed on as a plain click.** It closes the list and clicks there (a link opens), but a drag or text selection that starts there doesn't carry over.
 - Saved site permissions can't be revoked from the app yet. Remove them from `permissions` in `state.json` while Superbrowser is not running.
@@ -184,7 +193,7 @@ Walk this list on the installed app after a change that affects it.
 **Site permissions**
 
 29. Google Meet → "Check your audio and video": one sheet asks for the camera and microphone. After Allow, macOS asks once for camera and microphone access for Superbrowser. Video and sound work, and after a relaunch Meet doesn't ask again.
-30. Meet → Present now: the macOS screen picker appears.
+30. Meet → Present now (Settings › Screen sharing: Superbrowser picker): after the site's permission sheet, a sheet lists every visible profile's open tabs under their profile names. Pick a tab of another profile: Meet presents it, and its sound if **Also share tab audio** was ticked; switching tabs or profiles keeps presenting it. **Screens and Windows** lists screens and windows (macOS may ask for Screen Recording first). Cancel or Esc: Meet says nothing is shared. With the macOS picker chosen, Present now shows the macOS picker instead.
 31. Gmail's desktop notifications prompt appears as a sheet. After Allow, a notification appears.
 32. Google sign-in on an account with a passkey: the passkey step offers other options at once instead of hanging.
 33. A request from a profile that isn't shown names that profile in the sheet ("Profile: …").
@@ -246,6 +255,14 @@ Walk this list on the installed app after a change that affects it.
 67. Right-click the login, **Copy Password**: a Touch ID sheet reads "copy the password for the-internet.herokuapp.com". Cancelling copies nothing; confirming puts `SuperSecretPassword!` on the clipboard, where it stays. On a Mac without Touch ID (or with the lid closed) a sheet asks "Copy the password for the-internet.herokuapp.com?" instead: **Copy** (Return) copies, **Cancel** (Esc) doesn't. **Copy Username** copies `tomsmith`; **Open Site** opens the site in a new tab of this profile.
 68. **Delete** first asks "Delete the saved password for <site>?" with the username below and **Cancel** as the default: Cancel (or Esc) keeps the login. With a row focused, Backspace does nothing and fn-Delete asks the same. Confirm with **Delete**: the login goes and the section shows "No saved passwords". Under **Never saved**, click × on a site: it disappears and the site is offered a save again.
 69. ⌃2 to another profile: the section shows only that profile's logins. Quit and relaunch: the section is open again if it was open.
+
+**Settings**
+
+70. ⌘, opens Settings; ⌘, again brings the same window forward, and ⌘W closes it. Choose Tabs › **Top**: the tabs move to a strip across the top right of the window buttons, the toolbar is under it and the page under that, and the sidebar is gone. ⌘S does nothing and View ▸ Toggle Sidebar is greyed out. Quit and relaunch: still on top. Choose **Left**: the sidebar comes back with the sections open as before.
+74. Settings › Tabs › **Right**: the sidebar (tabs, sections, downloads) moves to the window's right edge and the page sits left of it; the traffic lights stay at the top left, before Back, and nothing overlaps them. ⌘S hides the sidebar (the page fills the width, the traffic lights stay) and shows it again. Relaunch: still on the right. Back to **Left**: as before.
+71. With tabs on top: many tabs shrink, then the strip scrolls and the active tab stays in view. Drag a tab left or right to reorder it; right-click shows Move Left and Move Right. The empty part of the strip drags the window.
+72. With tabs on top, click the History button: a panel drops down over the page's top-right with the search focused; the button looks pressed. Click a row: the page opens and the panel closes. Click the button twice: it opens and closes. Open the panel and click the page: it closes. ⌘Y, ⌥⌘B and ⌥⌘P open or close their panels; ⌘D bookmarks the page and shows it highlighted in the Bookmarks panel. Esc in a search with text clears it; Esc again closes the panel. Right-click a bookmark, Rename: the name is edited in the panel.
+73. With tabs on top, download a file: a Downloads button appears (blue while it runs); its panel lists the download like the sidebar did. Delete a saved password from the Passwords panel: the sheet appears and the panel stays open behind it.
 
 ## Privacy
 

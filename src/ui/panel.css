@@ -1,0 +1,16 @@
+/* The panel view (tabs on top): one of Bookmarks, History, Passwords or Downloads, dropped down over the page from its
+   toolbar button. ui.css gives the rows and lists their look; this makes the card. The view has rounded corners and
+   fills with the card, tinted like the window. */
+html, body { height: 100%; }
+body { background: color-mix(in srgb, var(--tint) 45%, #1c1c20); -webkit-app-region: no-drag; }
+#card { height: 100%; display: flex; flex-direction: column; padding: 10px 10px 8px; }
+#card > [hidden] { display: none !important; }
+.pn-h { margin: 0 0 8px; padding: 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .85; }
+
+/* The shown section always lists (no folding here): it fills the card and its list scrolls. */
+#card .sec { flex: 1 1 auto; min-height: 0; margin: 0; }
+#card .sec .sec-b { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; }
+
+/* Downloads take what they need (the view is sized to them), up to the card. */
+#pn-downloads { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#pn-downloads #dllist { overflow-y: auto; scrollbar-width: thin; }

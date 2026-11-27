@@ -11,6 +11,9 @@ export type MenuContext = {
   profiles: Profile[]; // visible, in bar order (⌃1…⌃9 follow it)
   hiddenProfiles: Profile[];
   showNames: boolean;
+  /** Tabs on top: there is no sidebar to toggle. */
+  tabsOnTop: boolean;
+  openSettings(): void;
   newTab(): void;
   reopenClosedTab(): void;
   closeTab(): void;
@@ -84,7 +87,23 @@ export function buildMenu(ctx: MenuContext): Menu {
     : [{ label: 'No Pinned Tabs', enabled: false }];
 
   return Menu.buildFromTemplate([
-    { role: 'appMenu' },
+    {
+      // The standard app menu (role 'appMenu' can't be extended) plus Settings….
+      label: 'Superbrowser',
+      submenu: [
+        { role: 'about' },
+        sep,
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => ctx.openSettings() },
+        sep,
+        { role: 'services' },
+        sep,
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        sep,
+        { role: 'quit' },
+      ],
+    },
     {
       label: 'File',
       submenu: [
@@ -122,7 +141,7 @@ export function buildMenu(ctx: MenuContext): Menu {
     {
       label: 'View',
       submenu: [
-        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+S', click: () => ctx.toggleSidebar() },
+        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+S', enabled: !ctx.tabsOnTop, click: () => ctx.toggleSidebar() },
         { label: 'Show Profile Names', type: 'checkbox', checked: ctx.showNames, click: (item) => ctx.setShowNames(item.checked) },
         sep,
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => ctx.reload() },
@@ -230,8 +249,9 @@ export function buildProfileMenu(ctx: ProfileMenuContext): Menu {
   ]);
 }
 
-/** The right-click menu of a tab row in the sidebar. */
+/** The right-click menu of a tab row in the sidebar, or of a tab in the strip on top (`horizontal`). */
 export type TabMenuContext = {
+  horizontal: boolean;
   canPin: boolean; // false for a page that isn't http(s)
   pinned: boolean; // a pin with this tab's profile and host exists
   canMoveUp: boolean;
@@ -247,8 +267,8 @@ export function buildTabMenu(ctx: TabMenuContext): Menu {
       ? { label: 'Unpin from Bar', click: () => ctx.togglePin() }
       : { label: 'Pin to Bar', enabled: ctx.canPin, click: () => ctx.togglePin() },
     { type: 'separator' },
-    { label: 'Move Up', enabled: ctx.canMoveUp, click: () => ctx.move(-1) },
-    { label: 'Move Down', enabled: ctx.canMoveDown, click: () => ctx.move(1) },
+    { label: ctx.horizontal ? 'Move Left' : 'Move Up', enabled: ctx.canMoveUp, click: () => ctx.move(-1) },
+    { label: ctx.horizontal ? 'Move Right' : 'Move Down', enabled: ctx.canMoveDown, click: () => ctx.move(1) },
     { type: 'separator' },
     { label: 'Close Tab', click: () => ctx.close() },
   ]);

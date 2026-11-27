@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type FindResult, type LibraryReply, type PanelRequest, type UiCommand, type UiState } from '../shared/types.ts';
+import {
+  IPC, type FindResult, type LibraryReply, type PanelRequest, type ShareOffer, type ShareScreens, type TopPanelRequest, type UiCommand, type UiState,
+} from '../shared/types.ts';
 
 /**
  * What the UI page (and the find bar, which shares this preload) sees as `window.superbrowser`.
@@ -22,6 +24,12 @@ export type SuperbrowserApi = {
   onStartRename(cb: (id: number) => void): void;
   /** Edit this profile's display name inline (the pill menu's Set Display Name…). */
   onEditProfileName(cb: (dir: string) => void): void;
+  /** The panel view (tabs on top): show this panel, or none (null). */
+  onTopPanel(cb: (request: TopPanelRequest | null) => void): void;
+  /** The share picker: who asks and the tabs it may share. */
+  onShareOffer(cb: (offer: ShareOffer) => void): void;
+  /** The share picker: screens and windows, after `shareScreens`. */
+  onShareScreens(cb: (screens: ShareScreens) => void): void;
   send(cmd: UiCommand): void;
 };
 
@@ -36,6 +44,9 @@ const api: SuperbrowserApi = {
   onPanel: (cb) => { ipcRenderer.on(IPC.panel, (_e, request: PanelRequest) => cb(request)); },
   onStartRename: (cb) => { ipcRenderer.on(IPC.startRename, (_e, id: number) => cb(id)); },
   onEditProfileName: (cb) => { ipcRenderer.on(IPC.editProfileName, (_e, dir: string) => cb(dir)); },
+  onTopPanel: (cb) => { ipcRenderer.on(IPC.topPanel, (_e, request: TopPanelRequest | null) => cb(request)); },
+  onShareOffer: (cb) => { ipcRenderer.on(IPC.shareOffer, (_e, offer: ShareOffer) => cb(offer)); },
+  onShareScreens: (cb) => { ipcRenderer.on(IPC.shareScreens, (_e, screens: ShareScreens) => cb(screens)); },
   send: (cmd) => ipcRenderer.send(IPC.command, cmd),
 };
 

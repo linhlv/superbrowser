@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barProfiles, barPins, parseUiCommand } from './uiProtocol.ts';
+import { acceptsCommand, barProfiles, barPins, parseUiCommand, type UiSource } from './uiProtocol.ts';
+import type { UiCommand } from '../shared/types.ts';
 
 const p = (dir: string) => ({ dir, name: `Name ${dir}`, color: '#123456' });
 
@@ -77,6 +78,19 @@ test('parseUiCommand: accepts every well-formed command and keeps only its field
     { type: 'toolbarHeight', height: 44 },
     { type: 'toolbarHeight', height: 412 },
     { type: 'toolbarClickThrough', x: 40, y: 70 },
+    { type: 'togglePanel', panel: 'downloads' },
+    { type: 'togglePanel', panel: 'history' },
+    { type: 'closePanel' },
+    { type: 'panelHeight', height: 560 },
+    { type: 'setTabsPosition', position: 'top' },
+    { type: 'setTabsPosition', position: 'right' },
+    { type: 'setSharePicker', picker: 'system' },
+    { type: 'shareScreens' },
+    { type: 'sharePick', key: 'tab:12', audio: true },
+    { type: 'sharePick', key: 'src:screen:1:0', audio: false },
+    { type: 'sharePick', key: 'src:window:4242:0', audio: false },
+    { type: 'shareCancel' },
+    { type: 'shareOpenPrivacy' },
   ];
   for (const c of cases) assert.deepEqual(parseUiCommand(c, known), c);
   assert.deepEqual(parseUiCommand({ type: 'back', extra: 'x' }, known), { type: 'back' });
@@ -198,4 +212,40 @@ test('parseUiCommand: rejects bad reorderTab and reorderPin', () => {
     { type: 'reorderPin', key: 'Default|a.com', before: 3 },
     { type: 'reorderPin', key: 'x'.repeat(2049), before: null },
   ]) assert.equal(parseUiCommand(raw, known), null, JSON.stringify(raw));
+});
+
+test('parseUiCommand: settings and panels need known values', () => {
+  assert.equal(parseUiCommand({ type: 'setTabsPosition', position: 'bottom' }, known), null);
+  assert.equal(parseUiCommand({ type: 'setSharePicker', picker: 'chrome' }, known), null);
+  assert.equal(parseUiCommand({ type: 'togglePanel', panel: 'tabs' }, known), null);
+  assert.equal(parseUiCommand({ type: 'panelHeight', height: -1 }, known), null);
+  assert.equal(parseUiCommand({ type: 'panelHeight', height: 1.5 }, known), null);
+});
+
+test('parseUiCommand: sharePick needs a tab or source key and a boolean audio', () => {
+  for (const key of ['tab:0', 'tab:x', 'tab:', 'src:', 'src:a b', 'src:<x>', 'screen:1:0', 'tab:12345678901', 5, null]) {
+    assert.equal(parseUiCommand({ type: 'sharePick', key, audio: false }, known), null, String(key));
+  }
+  assert.equal(parseUiCommand({ type: 'sharePick', key: 'tab:1', audio: 'yes' }, known), null);
+});
+
+test('acceptsCommand: each page sends only its own commands', () => {
+  const cmd = (raw: unknown): UiCommand => parseUiCommand(raw, known)!;
+  const who = (c: UiCommand): UiSource[] =>
+    (['ui', 'toolbar', 'find', 'panel', 'settings', 'share'] as const).filter((s) => acceptsCommand(s, c));
+  assert.deepEqual(who(cmd({ type: 'selectTab', id: 1 })), ['ui']);
+  assert.deepEqual(who(cmd({ type: 'navigate', input: 'x' })), ['toolbar']);
+  assert.deepEqual(who(cmd({ type: 'togglePanel', panel: 'history' })), ['toolbar']);
+  assert.deepEqual(who(cmd({ type: 'back' })), ['ui', 'toolbar']);
+  assert.deepEqual(who(cmd({ type: 'find', text: 'a', forward: true })), ['find']);
+  assert.deepEqual(who(cmd({ type: 'historyPage', seq: 1, query: '', before: null })), ['ui', 'panel']);
+  assert.deepEqual(who(cmd({ type: 'openDownload', id: 'd1' })), ['ui', 'panel']);
+  assert.deepEqual(who(cmd({ type: 'closePanel' })), ['panel']);
+  assert.deepEqual(who(cmd({ type: 'panelHeight', height: 200 })), ['panel']);
+  assert.deepEqual(who(cmd({ type: 'setTabsPosition', position: 'top' })), ['settings']);
+  assert.deepEqual(who(cmd({ type: 'setSharePicker', picker: 'system' })), ['settings']);
+  assert.deepEqual(who(cmd({ type: 'sharePick', key: 'tab:1', audio: true })), ['share']);
+  assert.deepEqual(who(cmd({ type: 'shareCancel' })), ['share']);
+  assert.deepEqual(who(cmd({ type: 'toggleSidebar' })), ['ui']);
+  assert.deepEqual(who(cmd({ type: 'setSectionOpen', section: 'history', open: true })), ['ui']);
 });
