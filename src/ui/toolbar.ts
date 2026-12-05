@@ -100,10 +100,15 @@ function setStar(s: UiState): void {
   starBtn.setAttribute('aria-pressed', String(s.bookmarked));
 }
 
+// The page is its own view: clicking into it leaves the field `activeElement` here, but this document loses focus.
+// Only a field the user is really typing in is left alone; a page that took focus gets the address shown again.
+const editingAddress = () => document.activeElement === address && document.hasFocus();
+window.addEventListener('blur', () => { if (current !== null && document.activeElement === address) address.value = current.addressUrl; });
+
 sb.onState((s) => {
   if (current !== null && current.activeProfile !== s.activeProfile) suggestions.close();
   current = s;
-  if (document.activeElement !== address) address.value = s.addressUrl;
+  if (!editingAddress()) address.value = s.addressUrl;
   backBtn.disabled = !s.canGoBack;
   forwardBtn.disabled = !s.canGoForward;
   reloadBtn.disabled = s.activeTabId === null;
