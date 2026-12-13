@@ -78,7 +78,9 @@ export type UiCommand =
   | { type: 'sharePick'; key: string; audio: boolean }
   | { type: 'shareCancel' }
   /** The screen-share picker: open System Settings at Screen Recording. */
-  | { type: 'shareOpenPrivacy' };
+  | { type: 'shareOpenPrivacy' }
+  /** The error page over a failed tab (`ErrorPageInfo.seq`): Proceed past an untrusted certificate, or Back to safety. */
+  | { type: 'errorProceed'; seq: number } | { type: 'errorBack'; seq: number };
 export type Suggestion = { url: string; title: string; bookmarked: boolean };
 export type HistoryRow = { url: string; title: string; time: number; day: number; favicon: string | null };
 export type BookmarkNode =
@@ -105,6 +107,14 @@ export type ShareScreens = { status: 'ok' | 'denied' | 'failed'; screens: ShareI
 /** `open` is the section's state after the request; when open, the UI focuses its search. */
 export type PanelRequest = { panel: Section; open: boolean; highlight: number | null };
 export type FindResult = { active: number; matches: number };
+/**
+ * The page shown over a tab whose page failed to load (`core/netErrors.ts`): a network error, or a certificate the
+ * page's profile doesn't trust ('cert', with Proceed when it may be bypassed). `seq` names this failure in
+ * `errorProceed` and `errorBack`, so a click meant for an older one does nothing.
+ */
+export type ErrorPageInfo = {
+  seq: number; kind: 'cert' | 'net'; title: string; message: string; details: string; host: string; code: string; proceed: boolean;
+};
 export type LoginRow = { id: string; origin: string; username: string; lastUsed: number };
 export const IPC = {
   state: 'ui:state', command: 'ui:command', focusAddress: 'ui:focus-address',
@@ -112,6 +122,7 @@ export const IPC = {
   library: 'ui:library', libraryChanged: 'ui:library-changed', panel: 'ui:panel', startRename: 'ui:start-rename',
   historyRecorded: 'ui:history-recorded', editProfileName: 'ui:edit-profile-name',
   topPanel: 'ui:top-panel', shareOffer: 'ui:share-offer', shareScreens: 'ui:share-screens',
+  errorPage: 'ui:error-page',
 } as const;
 /** Between the frame preload (src/preload/parts/logins.ts) and main. Main validates with core/logins.ts. */
 export const PAGE_IPC = {

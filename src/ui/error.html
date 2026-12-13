@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Error</title>
+<link rel="stylesheet" href="error.css">
+</head>
+<body>
+<main id="page" hidden>
+  <div id="icon"></div>
+  <h1 id="title"></h1>
+  <p id="message"></p>
+  <p id="code"></p>
+  <div class="buttons">
+    <button id="advanced" type="button" class="secondary" aria-expanded="false" aria-controls="details">Advanced</button>
+    <button id="reload" type="button" class="primary">Reload</button>
+    <button id="back" type="button" class="primary">Back to safety</button>
+  </div>
+  <section id="details" hidden>
+    <p id="details-text"></p>
+    <p><button id="proceed" type="button" class="link"></button></p>
+  </section>
+</main>
+<script src="error.js"></script>
+</body>
+</html>

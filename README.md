@@ -104,6 +104,8 @@ macOS uses ⌃1…⌃9 for "Switch to Desktop N" if that is turned on. If it is,
 
 Switching profile or tab never reloads a page. After a relaunch, the active tab of every visible profile loads: the shown one at once, the others a moment later and out of sight, so their mail and calendar notifications keep working. Other tabs, and every tab of a hidden profile, load when you first show them.
 
+A page that can't load shows why, like Chrome: "This site can't be reached" (no internet, a typo, a refused or timed-out connection) with **Reload**. A site whose certificate isn't trusted shows "Your connection is not private" with **Back to safety**; for a device on your local network (a router at `192.168.x.x`, a NAS, a `.local` or `.lan` name, a local server), **Advanced ▸ Proceed to … (unsafe)** opens it anyway. That certificate is then trusted for that address in that profile only, until you quit.
+
 A page that warns about unsaved changes asks "Leave site?" before its tab or popup closes, reloads or goes to another address. **Stay** keeps the page as it is.
 
 Popup windows (for example "Sign in with Google") show the address's host and the profile in their title, such as `accounts.google.com — Sign in (Work)`. A page can't change that part, so check the host before you paste a password into a popup.
@@ -134,6 +136,7 @@ Superbrowser can remember the passwords you sign in with, separately for each pr
 - **A profile you use in Chrome at the same time can get signed out here.** Sites such as Google and Zalo end a copied login once both browsers use it, and Replace Logins only copies it again. Sign in to those sites in Superbrowser instead of importing. When Chrome ties a profile's Google login to the Mac (its Device Bound Sessions), the import doesn't copy Google at all and says so.
 - **Links to other apps don't open.** `mailto:`, `zoommtg:` and similar links do nothing. Copy the link, or use Chrome.
 - **blob: documents open in a small popup window,** not a tab. An example is a PDF a web app generates (it shows in the popup). Links to PDFs on the web open in the tab with Chromium's PDF viewer, and downloaded PDFs open from `~/Downloads` in a new tab (at a `superbrowser-pdf:` address; if the file is moved or deleted the tab says it is no longer in Downloads).
+- **Proceed past a bad certificate is offered only on the local network.** Electron doesn't say whether a site on the internet requires a secure connection (Chrome then refuses Proceed too), so for internet sites the not-private page has no Proceed; use **Open This Profile in Chrome**. Revoked or malformed certificates never proceed. A popup window whose page can't load stays blank.
 - **No popup blocker.** A page can open windows without a click.
 - **The share picker has no preview for tabs that aren't on screen.** They show the site's icon instead. There is also no "Sharing this tab" bar like Chrome's; the site shows its own.
 - **A hidden profile's open tabs keep running.** They are muted while the profile is hidden.
@@ -265,6 +268,11 @@ Walk this list on the installed app after a change that affects it.
 71. With tabs on top: many tabs shrink, then the strip scrolls and the active tab stays in view. Drag a tab left or right to reorder it; right-click shows Move Left and Move Right. The empty part of the strip drags the window.
 72. With tabs on top, click the History button: a panel drops down over the page's top-right with the search focused; the button looks pressed. Click a row: the page opens and the panel closes. Click the button twice: it opens and closes. Open the panel and click the page: it closes. ⌘Y, ⌥⌘B and ⌥⌘P open or close their panels; ⌘D bookmarks the page and shows it highlighted in the Bookmarks panel. Esc in a search with text clears it; Esc again closes the panel. Right-click a bookmark, Rename: the name is edited in the panel.
 73. With tabs on top, download a file: a Downloads button appears (blue while it runs); its panel lists the download like the sidebar did. Delete a saved password from the Passwords panel: the sheet appears and the panel stays open behind it.
+
+**Error pages**
+
+76. Type a site that doesn't exist (`nosuchsite.invalid`): "This site can't be reached" with "Check if there is a typo", and **Reload**. Back returns to the page before and the error page goes; switching to another tab hides it and switching back shows it again.
+77. Open your router's admin page (`http://192.168.x.1`, which moves to `https://` with its own certificate): "Your connection is not private". **Advanced** shows **Proceed to 192.168.x.1 (unsafe)**; it opens the router page, and reloading it doesn't ask again. In another profile the same address shows the warning again. Quit and relaunch: it asks again. An internet site with a bad certificate (https://self-signed.badssl.com) shows the warning with no Proceed; **Back to safety** goes back.
 
 ## Privacy
 

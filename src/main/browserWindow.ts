@@ -4,7 +4,7 @@ import type { AppState, Rect } from '../core/appState.ts';
 import {
   findBarBounds, panelBounds, restoreBounds, tabBounds, toolbarBounds, TOP_H, type LayoutMode,
 } from '../core/layout.ts';
-import { IPC, type FindResult, type TopPanel, type TopPanelRequest } from '../shared/types.ts';
+import { IPC, type ErrorPageInfo, type FindResult, type TopPanel, type TopPanelRequest } from '../shared/types.ts';
 import type { TabManager } from './tabManager.ts';
 
 const DEFAULT_SIZE = { width: 1400, height: 900 };
@@ -278,8 +278,71 @@ export class Panel {
   }
 }
 
+/**
+ * Our error page (`error.html`) over the shown tab while its page failed to load: Electron's own error page is empty.
+ * It sits right above that tab's view, so the find bar, the panel and the address suggestions stay above it, and
+ * follows the shown tab (another tab's failure, or none).
+ */
+export class ErrorView {
+  readonly view: WebContentsView;
+  private readonly win: BrowserWindow;
+  private info: ErrorPageInfo | null = null;
+
+  constructor(win: BrowserWindow, log: (msg: string) => void) {
+    this.win = win;
+    this.view = createPageView(win, 'error.html', log);
+    this.view.setVisible(false);
+    this.view.setBorderRadius(10);
+    this.view.webContents.on('did-finish-load', () => this.send());
+  }
+
+  /** Call after the tabs changed: `info` is the shown tab's error page (null: none), `tab` that tab's view. */
+  follow(info: ErrorPageInfo | null, tab: WebContentsView | null): void {
+    const wasFocused = !this.view.webContents.isDestroyed() && this.view.webContents.isFocused();
+    if (info === null || tab === null) {
+      if (this.info === null) return;
+      this.info = null;
+      this.view.setVisible(false);
+      this.send();
+      if (wasFocused) openContents(tab)?.focus(); // Back or a reload left the page: the keyboard goes with it
+      return;
+    }
+    const isNew = this.info?.seq !== info.seq;
+    this.info = info;
+    this.placeAbove(tab);
+    if (isNew) this.send();
+    this.view.setVisible(true);
+    // The page had the keyboard (it was just loaded from the address field): its error page takes it.
+    if (isNew && openContents(tab)?.isFocused()) this.view.webContents.focus();
+  }
+
+  layout(tab: Rect): void {
+    this.view.setBounds(tab);
+  }
+
+  /** Right above `tab`, unless already above it (a hidden tab view between them doesn't matter). */
+  private placeAbove(tab: WebContentsView): void {
+    const views = () => this.win.contentView.children;
+    const at = views().indexOf(tab);
+    if (at < 0 || views().indexOf(this.view) > at) return;
+    this.win.contentView.removeChildView(this.view);
+    this.win.contentView.addChildView(this.view, views().indexOf(tab) + 1);
+  }
+
+  private send(): void {
+    if (!this.view.webContents.isDestroyed()) this.view.webContents.send(IPC.errorPage, this.info);
+  }
+}
+
+/** A view's page, unless it is closed. */
+function openContents(view: WebContentsView | null): WebContents | null {
+  const wc = view?.webContents as WebContents | undefined;
+  return wc && !wc.isDestroyed() ? wc : null;
+}
+
 export function layoutWindow(
-  win: BrowserWindow, ui: WebContentsView, toolbar: Toolbar, findBar: FindBar, panel: Panel, tabs: TabManager, mode: LayoutMode,
+  win: BrowserWindow, ui: WebContentsView, toolbar: Toolbar, findBar: FindBar, panel: Panel, errorView: ErrorView, tabs: TabManager,
+  mode: LayoutMode,
 ): void {
   const [width = 0, height = 0] = win.getContentSize();
   ui.setBounds({ x: 0, y: 0, width, height });
@@ -288,4 +351,5 @@ export function layoutWindow(
   tabs.layout(rect);
   findBar.layout(rect);
   panel.layout(rect);
+  errorView.layout(rect);
 }

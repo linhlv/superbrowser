@@ -82,6 +82,11 @@ export function removeListedDownload(id: string): void {
   downloads?.remove(id);
 }
 
+/** The profile (Chrome profile dir) whose session `s` is, or null for any other session (our own pages'). */
+export function profileOfSession(s: Session): string | null {
+  return dirOfSession.get(s) ?? null;
+}
+
 /** The only way to get a profile's session: `persist:<chrome profile dir>`, set up on first use. */
 export function profileSession(dir: string): Session {
   const existing = sessions.get(dir);

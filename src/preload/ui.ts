@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
-  IPC, type FindResult, type LibraryReply, type PanelRequest, type ShareOffer, type ShareScreens, type TopPanelRequest, type UiCommand, type UiState,
+  IPC, type ErrorPageInfo, type FindResult, type LibraryReply, type PanelRequest, type ShareOffer, type ShareScreens, type TopPanelRequest, type UiCommand, type UiState,
 } from '../shared/types.ts';
 
 /**
@@ -30,6 +30,8 @@ export type SuperbrowserApi = {
   onShareOffer(cb: (offer: ShareOffer) => void): void;
   /** The share picker: screens and windows, after `shareScreens`. */
   onShareScreens(cb: (screens: ShareScreens) => void): void;
+  /** The error page: what to show over the failed tab (null: nothing failed). */
+  onErrorPage(cb: (info: ErrorPageInfo | null) => void): void;
   send(cmd: UiCommand): void;
 };
 
@@ -47,6 +49,7 @@ const api: SuperbrowserApi = {
   onTopPanel: (cb) => { ipcRenderer.on(IPC.topPanel, (_e, request: TopPanelRequest | null) => cb(request)); },
   onShareOffer: (cb) => { ipcRenderer.on(IPC.shareOffer, (_e, offer: ShareOffer) => cb(offer)); },
   onShareScreens: (cb) => { ipcRenderer.on(IPC.shareScreens, (_e, screens: ShareScreens) => cb(screens)); },
+  onErrorPage: (cb) => { ipcRenderer.on(IPC.errorPage, (_e, info: ErrorPageInfo | null) => cb(info)); },
   send: (cmd) => ipcRenderer.send(IPC.command, cmd),
 };
 

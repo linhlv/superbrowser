@@ -143,6 +143,9 @@ export function parseUiCommand(raw: unknown, knownDirs: ReadonlySet<string>): Ui
       const { key, audio } = raw;
       return isShareKey(key) && typeof audio === 'boolean' ? { type, key, audio } : null;
     }
+    case 'errorProceed':
+    case 'errorBack':
+      return isSeq(raw['seq']) ? { type, seq: raw['seq'] } : null;
     case 'closePanel':
     case 'shareScreens':
     case 'shareCancel':
@@ -162,7 +165,7 @@ export function parseUiCommand(raw: unknown, knownDirs: ReadonlySet<string>): Ui
 }
 
 /** Our pages that send UI commands, each on its own `webContents.ipc`. */
-export type UiSource = 'ui' | 'toolbar' | 'find' | 'panel' | 'settings' | 'share';
+export type UiSource = 'ui' | 'toolbar' | 'find' | 'panel' | 'settings' | 'share' | 'error';
 
 const ONLY: Record<Exclude<UiSource, 'ui'>, ReadonlySet<UiCommand['type']>> = {
   find: new Set(['find', 'findClose']),
@@ -171,6 +174,7 @@ const ONLY: Record<Exclude<UiSource, 'ui'>, ReadonlySet<UiCommand['type']>> = {
   panel: new Set(['closePanel', 'panelHeight']),
   settings: new Set(['setTabsPosition', 'setSharePicker', 'setProfilesAlign']),
   share: new Set(['shareScreens', 'sharePick', 'shareCancel', 'shareOpenPrivacy']),
+  error: new Set(['errorProceed', 'errorBack']),
 };
 
 /** What the panel view (tabs on top) shows besides its own commands: the library lists' and the downloads list's. */
@@ -184,7 +188,8 @@ const NAV: ReadonlySet<UiCommand['type']> = new Set(['back', 'forward', 'reload'
 /**
  * Whether `source` may send `cmd`. Each page sends only what it shows: the find bar find commands; the toolbar
  * navigation, suggestions, its height, the star and its panel buttons; the panel view its lists and its own height
- * or closing; the Settings window the settings; the share picker its choice. The UI view (sidebar and bottom bar)
+ * or closing; the Settings window the settings; the share picker its choice; the error page over a failed tab its
+ * Proceed, Back and Reload. The UI view (sidebar and bottom bar)
  * sends everything else, never another page's own commands.
  */
 export function acceptsCommand(source: UiSource, cmd: UiCommand): boolean {
@@ -193,6 +198,7 @@ export function acceptsCommand(source: UiSource, cmd: UiCommand): boolean {
     case 'ui': return !Object.values(ONLY).some((only) => only.has(t));
     case 'toolbar': return ONLY.toolbar.has(t) || NAV.has(t);
     case 'panel': return ONLY.panel.has(t) || PANEL_LISTS.has(t);
+    case 'error': return ONLY.error.has(t) || t === 'reload';
     default: return ONLY[source].has(t);
   }
 }

@@ -25,7 +25,8 @@ import {
   IPC, type BookmarkNode, type DownloadState, type LibraryReply, type LoginRow, type Section, type TabsPosition, type TopPanel, type UiCommand,
   type UiState,
 } from '../shared/types.ts';
-import { createBrowserWindow, createUiView, FindBar, layoutWindow, Panel, Toolbar } from './browserWindow.ts';
+import { createBrowserWindow, createUiView, ErrorView, FindBar, layoutWindow, Panel, Toolbar } from './browserWindow.ts';
+import { handleCertificateErrors } from './certErrors.ts';
 import { newProfileInChrome, openProfileInChrome, readChromeProfiles } from './chrome.ts';
 import { ImportFlow } from './importFlow.ts';
 import { HistoryRecorder } from './historyRecorder.ts';
@@ -160,6 +161,7 @@ function start(): void {
       },
     });
     setSharePicker(state.settings.sharePicker); // before any profile session exists
+    handleCertificateErrors(log);
 
     state.knownProfiles = mergeProfiles(readChromeProfiles(), state.knownProfiles);
 
@@ -169,6 +171,7 @@ function start(): void {
     const toolbar = new Toolbar(window, log); // right above the UI view, below the tabs (raised while suggesting)
     const findBar = new FindBar(window, log);
     const panel = new Panel(window, log); // tabs on top: the library lists drop down over the page from here
+    const errorView = new ErrorView(window, log); // over a tab whose page failed to load
     const mode = (): LayoutMode => ({ tabsPosition: state.settings.tabsPosition, sidebarVisible: state.sidebarVisible });
     /** The traffic lights: where there is room for them (the left sidebar's top, the tab strip or the toolbar's left end). */
     const placeWindowButtons = (): void => {
@@ -284,6 +287,7 @@ function start(): void {
       }
       syncPinTabItem(snap);
       findBar.follow(tabs.activeWebContents()); // switching tab or profile closes the find bar
+      errorView.follow(tabs.shownErrorPage(), tabs.activeView());
       pushState();
     }, log, profileName, recorder);
     picker = new SharePicker({
@@ -420,7 +424,7 @@ function start(): void {
     };
     panel.onChange = () => pushState();
     panel.focusPage = () => tabs.activeWebContents()?.focus();
-    const relayout = () => layoutWindow(window, ui, toolbar, findBar, panel, tabs, mode());
+    const relayout = () => layoutWindow(window, ui, toolbar, findBar, panel, errorView, tabs, mode());
     relayout();
 
     const setSidebarVisible = (visible: boolean): void => {
@@ -969,6 +973,8 @@ function start(): void {
           if (tabsOnTop(mode())) toggleTopPanel(cmd.panel, 'toggle', null);
           break;
         case 'closePanel': panel.close(); break;
+        case 'errorProceed': tabs.proceedPastError(cmd.seq); break;
+        case 'errorBack': tabs.leaveErrorPage(cmd.seq); break;
         case 'panelHeight': panel.setHeight(cmd.height); break;
         case 'setTabsPosition': setTabsPosition(cmd.position); break;
         case 'setSharePicker':
@@ -1003,6 +1009,7 @@ function start(): void {
     listen(toolbar.view, 'toolbar');
     listen(findBar.view, 'find');
     listen(panel.view, 'panel');
+    listen(errorView.view, 'error');
     ui.webContents.on('did-finish-load', pushState);
     toolbar.view.webContents.on('did-finish-load', pushState);
     panel.view.webContents.on('did-finish-load', pushState);

@@ -93,6 +93,8 @@ test('parseUiCommand: accepts every well-formed command and keeps only its field
     { type: 'sharePick', key: 'src:window:4242:0', audio: false },
     { type: 'shareCancel' },
     { type: 'shareOpenPrivacy' },
+    { type: 'errorProceed', seq: 3 },
+    { type: 'errorBack', seq: 0 },
   ];
   for (const c of cases) assert.deepEqual(parseUiCommand(c, known), c);
   assert.deepEqual(parseUiCommand({ type: 'back', extra: 'x' }, known), { type: 'back' });
@@ -233,14 +235,24 @@ test('parseUiCommand: sharePick needs a tab or source key and a boolean audio', 
   assert.equal(parseUiCommand({ type: 'sharePick', key: 'tab:1', audio: 'yes' }, known), null);
 });
 
+test('parseUiCommand: errorProceed and errorBack need a failure seq', () => {
+  for (const seq of [-1, 1.5, '3', null, undefined]) {
+    assert.equal(parseUiCommand({ type: 'errorProceed', seq }, known), null, String(seq));
+    assert.equal(parseUiCommand({ type: 'errorBack', seq }, known), null, String(seq));
+  }
+});
+
 test('acceptsCommand: each page sends only its own commands', () => {
   const cmd = (raw: unknown): UiCommand => parseUiCommand(raw, known)!;
   const who = (c: UiCommand): UiSource[] =>
-    (['ui', 'toolbar', 'find', 'panel', 'settings', 'share'] as const).filter((s) => acceptsCommand(s, c));
+    (['ui', 'toolbar', 'find', 'panel', 'settings', 'share', 'error'] as const).filter((s) => acceptsCommand(s, c));
   assert.deepEqual(who(cmd({ type: 'selectTab', id: 1 })), ['ui']);
   assert.deepEqual(who(cmd({ type: 'navigate', input: 'x' })), ['toolbar']);
   assert.deepEqual(who(cmd({ type: 'togglePanel', panel: 'history' })), ['toolbar']);
   assert.deepEqual(who(cmd({ type: 'back' })), ['ui', 'toolbar']);
+  assert.deepEqual(who(cmd({ type: 'reload' })), ['ui', 'toolbar', 'error']);
+  assert.deepEqual(who(cmd({ type: 'errorProceed', seq: 1 })), ['error']);
+  assert.deepEqual(who(cmd({ type: 'errorBack', seq: 1 })), ['error']);
   assert.deepEqual(who(cmd({ type: 'find', text: 'a', forward: true })), ['find']);
   assert.deepEqual(who(cmd({ type: 'historyPage', seq: 1, query: '', before: null })), ['ui', 'panel']);
   assert.deepEqual(who(cmd({ type: 'openDownload', id: 'd1' })), ['ui', 'panel']);

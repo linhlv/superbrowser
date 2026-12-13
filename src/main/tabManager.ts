@@ -6,13 +6,18 @@ import {
   activateTab, closeTab, emptyTabs, fromSaved, moveTab, openTab, placeTab, reopenClosed, tabIdForShortcut, toSaved, updateTab,
   type ProfileTabs, type TabRecord,
 } from '../core/tabs.ts';
+import { errorPage, type CertError } from '../core/netErrors.ts';
 import type { Nav } from '../core/visits.ts';
-import type { TabInfo } from '../shared/types.ts';
+import type { ErrorPageInfo, TabInfo } from '../shared/types.ts';
+import { certErrorFor, trustCertificate } from './certErrors.ts';
 import type { VisitSink } from './historyRecorder.ts';
 import { ERR_ABORTED, wirePage, type PageHost } from './pages.ts';
 import { pageWebPreferences } from './sessions.ts';
 
 const NEW_TAB_URL = 'https://www.google.com';
+
+/** A tab whose page failed to load: its error page, and the certificate error behind it (for Proceed). */
+type Failure = ErrorPageInfo & { cert: CertError | null };
 
 /**
  * One WebContentsView per opened tab, all children of the window. Only the active profile's
@@ -29,6 +34,9 @@ export class TabManager {
   private readonly live = new Map<number, { favicon: string | null; loading: boolean }>();
   /** Per tab: the URL a load the user started is going to, shown in the address field until it commits (`addressUrl`). */
   private readonly pending = new Map<number, NonNullable<Pending>>();
+  /** Per tab whose page failed to load (Chromium's empty error page is showing): what the error page says. */
+  private readonly failures = new Map<number, Failure>();
+  private nextFailure = 1;
   /** Profiles whose views play no sound (hidden ones), including views created later. */
   private readonly muted = new Set<string>();
   private dirs: string[] = [];
@@ -163,6 +171,7 @@ export class TabManager {
     const dir = this.dirOf(id);
     if (dir === null) return;
     this.pending.delete(id);
+    this.failures.delete(id);
     this.profiles.set(dir, closeTab(this.profiles.get(dir)!, id));
     this.destroyView(id);
     if (dir === this.activeDir && this.profiles.get(dir)!.tabs.length === 0) {
@@ -304,6 +313,41 @@ export class TabManager {
     this.activeWebContents()?.reload();
   }
 
+  /** What the error page over the shown tab says, or null when its page loaded (or is still loading the first time). */
+  shownErrorPage(): ErrorPageInfo | null {
+    const id = this.activeTab()?.id;
+    const f = id === undefined ? undefined : this.failures.get(id);
+    if (!f) return null;
+    const { cert: _cert, ...info } = f;
+    return info;
+  }
+
+  /** The shown tab's failure, if it is still failure `seq` (a click on its error page). */
+  private shownFailure(seq: number): { wc: WebContents; failure: Failure } | null {
+    const id = this.activeTab()?.id;
+    const failure = id === undefined ? undefined : this.failures.get(id);
+    const wc = this.activeWebContents();
+    return failure?.seq === seq && wc ? { wc, failure } : null;
+  }
+
+  /** Proceed on the not-private page: trusts that certificate in the tab's profile for this run, then loads again. */
+  proceedPastError(seq: number): void {
+    const shown = this.shownFailure(seq);
+    if (!shown?.failure.proceed || !shown.failure.cert) return;
+    if (!trustCertificate(shown.wc, shown.failure.cert)) return;
+    this.log(`trusting the certificate of ${shown.failure.cert.host} (${shown.failure.cert.error}) for this run`);
+    shown.wc.reload();
+  }
+
+  /** Back to safety: the page before, or a new tab's page when there is none. */
+  leaveErrorPage(seq: number): void {
+    const shown = this.shownFailure(seq);
+    if (!shown) return;
+    const history = shown.wc.navigationHistory;
+    if (history.canGoBack()) history.goBack();
+    else load(shown.wc, NEW_TAB_URL);
+  }
+
   /** Mutes or unmutes every created view of the profile, and views it creates from now on. */
   setProfileMuted(dir: string, muted: boolean): void {
     if (muted) this.muted.add(dir);
@@ -339,6 +383,12 @@ export class TabManager {
   liveContents(id: number): WebContents | null {
     const dir = this.dirOf(id);
     return dir !== null && this.dirs.includes(dir) ? openContents(this.views.get(id)) : null;
+  }
+
+  /** The shown tab's view, if it has one. */
+  activeView(): WebContentsView | null {
+    const id = this.activeTab()?.id;
+    return id === undefined ? null : this.views.get(id) ?? null;
   }
 
   activeWebContents(): WebContents | null {
@@ -464,6 +514,7 @@ export class TabManager {
     const view = this.views.get(id);
     this.views.delete(id);
     this.live.delete(id);
+    this.failures.delete(id);
     this.restoredIds.delete(id);
     this.visits.closed(id);
     if (this.shownId === id) this.shownId = null;
@@ -516,6 +567,7 @@ export class TabManager {
     // ends a pending load the user started (`addressUrl`). Patched after `navigated`, so one state push carries both.
     wc.on('did-navigate', (_e, url) => {
       if (!current()) return;
+      this.failures.delete(id); // a page committed: no error page (patch below pushes the state)
       navigated(url);
       this.setPending(id, { type: 'committed' });
     });
@@ -537,11 +589,18 @@ export class TabManager {
       if (p === null) this.pending.delete(id); // setLive pushes the state
       setLive({ loading: false });
     });
-    // No in-page error UI yet (Electron has no Chrome net-error page; the tab stays blank): at least leave a trace.
+    // Electron's error page is empty: ours (ErrorView) covers it. Only when the error page committed (it then holds the
+    // failed URL); a load that failed without replacing the page (an app link, say) leaves that page showing.
     wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === ERR_ABORTED) return;
       this.log(`tab ${id} failed to load ${url}: ${description} (${code})`);
-      if (current()) this.setPending(id, { type: 'failed' });
+      if (!current()) return;
+      if (wc.getURL() === url) {
+        const cert = certErrorFor(wc, url);
+        this.failures.set(id, { seq: this.nextFailure++, ...errorPage({ code, description, url }, cert), cert });
+      }
+      this.setPending(id, { type: 'failed' });
+      this.changed();
     });
     // Closed by closeTab (the page didn't object, or the user chose Leave): the tab goes now.
     wc.once('destroyed', () => {
