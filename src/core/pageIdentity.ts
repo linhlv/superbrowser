@@ -27,6 +27,8 @@ export type PageIdentity = { brands: Brand[]; chromeBrand: string; fullVersion: 
  *   so a wrong receiver still throws.
  * - `window.chrome` gets Chrome's `app`, `csi` and `loadTimes` (Electron leaves it empty).
  * - `navigator.languages` is the Accept-Language list (Electron's keeps only the system languages).
+ * - A tab's `outerWidth`/`outerHeight` read like a Chrome window's, not 0 (a tab's view has no window of its own).
+ * - An undecided notification permission reads `default` (`prompt` in `navigator.permissions`), not `denied`.
  * - Every replaced function (and `Function.prototype.toString` itself) reads `function <name>() { [native code] }`
  *   and keeps the original's arity.
  */
@@ -140,6 +142,36 @@ export function presentAsChrome(o: PageIdentity): void {
     Object.defineProperty(NavigatorCtor.prototype, 'languages', {
       ...Object.getOwnPropertyDescriptor(NavigatorCtor.prototype, 'languages'), get: disguise(get, 'get languages', 0),
     });
+  }
+
+  // A getter replaced by one that reads through the original (so a wrong receiver still throws), keeping its setter.
+  const replaceGetter = (target: object, name: string, wrap: (value: unknown, self: unknown) => unknown) => {
+    const d = Object.getOwnPropertyDescriptor(target, name);
+    const original = d?.get;
+    if (d === undefined || typeof original !== 'function') return;
+    const get = Object.getOwnPropertyDescriptor({
+      get [name]() { return wrap(Reflect.apply(original, this, []), this); },
+    }, name)!.get as Fn;
+    Object.defineProperty(target, name, { ...d, get: disguise(get, `get ${name}`, 0) });
+  };
+
+  // A tab's view has no window of its own, so Electron reports its outer size as 0 (a headless browser's tell).
+  // Report a Chrome window's instead: as wide as the page, as tall as the page plus Chrome's tab strip and toolbar.
+  // A popup is a real window and keeps its own. Approximate under page zoom (`innerWidth` is in CSS pixels) and in a
+  // subframe (its own page's size: Chrome gives the window's, which a cross-origin frame can't read).
+  const CHROME_TOP_BARS = 87;
+  replaceGetter(g, 'outerWidth', (v) => (v === 0 ? g['innerWidth'] : v));
+  replaceGetter(g, 'outerHeight', (v) => (v === 0 && typeof g['innerHeight'] === 'number' ? g['innerHeight'] + CHROME_TOP_BARS : v));
+
+  // Electron's permission check is yes or no, so a notification permission not yet decided reads as denied where
+  // Chrome says default (and prompt). Asking still goes through the permission prompt; a site blocked for this run
+  // reads as undecided too, and asking it again resolves to denied without a prompt.
+  const NotificationCtor = g['Notification'] as object | undefined;
+  if (NotificationCtor !== undefined) replaceGetter(NotificationCtor, 'permission', (v) => (v === 'denied' ? 'default' : v));
+  const StatusCtor = g['PermissionStatus'] as { prototype: object } | undefined;
+  if (StatusCtor !== undefined) {
+    replaceGetter(StatusCtor.prototype, 'state', (v, self) =>
+      v === 'denied' && (self as { name?: unknown }).name === 'notifications' ? 'prompt' : v);
   }
 
   // window.chrome like Chrome's (only what is missing).
