@@ -1,11 +1,9 @@
 // Runs presentAsChrome once against stand-ins for the browser globals it touches (it patches them in place).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Brand } from './identity.ts';
 import { PAGE_USER_CSS, presentAsChrome } from './pageIdentity.ts';
 
-const ELECTRON: Brand[] = [{ brand: 'Not:A-Brand', version: '8' }, { brand: 'Chromium', version: '156' }];
-const BRANDS: Brand[] = [...ELECTRON, { brand: 'Google Chrome', version: '156' }];
+const ELECTRON = [{ brand: 'Not:A-Brand', version: '8' }, { brand: 'Chromium', version: '156' }];
 const calls: string[] = [];
 
 class CredentialsContainer {
@@ -45,7 +43,8 @@ class PermissionStatus {
 }
 g['PermissionStatus'] = PermissionStatus;
 
-presentAsChrome({ brands: BRANDS, chromeBrand: 'Google Chrome', fullVersion: '156.0.8078.100', passkeyMessage: 'no passkeys', languages: ['en-US', 'en'] });
+const uaDataBefore = { ...Object.getOwnPropertyDescriptors(NavigatorUAData.prototype) };
+presentAsChrome({ passkeyMessage: 'no passkeys', languages: ['en-US', 'en'] });
 
 const fnText = (f: unknown) => Function.prototype.toString.call(f);
 
@@ -57,21 +56,16 @@ test('passkey requests fail at once; other credential calls reach the original',
   assert.deepEqual(calls, ['get']);
 });
 
-test('userAgentData names Google Chrome', async () => {
+test('userAgentData is left to the browser: main sets it natively, so frames and workers agree', async () => {
+  assert.deepEqual(Object.getOwnPropertyDescriptors(NavigatorUAData.prototype), uaDataBefore);
   const ua = new NavigatorUAData();
-  assert.deepEqual(ua.brands, BRANDS);
-  assert.deepEqual(ua.toJSON().brands, BRANDS);
-  const he = await ua.getHighEntropyValues(['fullVersionList']);
-  assert.deepEqual(he.brands, BRANDS);
-  assert.deepEqual(he.fullVersionList, [{ brand: 'Chromium', version: '156.0.8078.100' }, { brand: 'Google Chrome', version: '156.0.8078.100' }]);
+  assert.deepEqual(ua.brands, ELECTRON);
+  assert.deepEqual((await ua.getHighEntropyValues(['fullVersionList'])).fullVersionList, [{ brand: 'Chromium', version: '156.0.8078.100' }]);
 });
 
 test('replaced functions read as native code, toString included', () => {
   assert.equal(fnText(CredentialsContainer.prototype.get), 'function get() { [native code] }');
   assert.equal(String(CredentialsContainer.prototype.create), 'function create() { [native code] }');
-  assert.equal(fnText(NavigatorUAData.prototype.getHighEntropyValues), 'function getHighEntropyValues() { [native code] }');
-  assert.equal(fnText(NavigatorUAData.prototype.toJSON), 'function toJSON() { [native code] }');
-  assert.equal(fnText(Object.getOwnPropertyDescriptor(NavigatorUAData.prototype, 'brands')!.get), 'function get brands() { [native code] }');
   assert.equal(String(Function.prototype.toString), 'function toString() { [native code] }');
   assert.equal(fnText(Function.prototype.toString), 'function toString() { [native code] }');
   assert.match(fnText(unrelated), /return 42/);

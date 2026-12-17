@@ -5,7 +5,7 @@ import { toNavigableUrl } from '../core/address.ts';
 import { contextMenuSpec, type MenuItemSpec } from '../core/contextMenu.ts';
 import { isOpenableLink, popupTitle, popupWindowOptions, windowOpenTarget } from '../core/tabs.ts';
 import { fillMenuItems, wirePasswords } from './passwords.ts';
-import { openAppLink } from './sessions.ts';
+import { openAppLink, presentAsChromeNatively } from './sessions.ts';
 
 /** What a page (a tab's or a popup's) needs from the app. */
 export type PageHost = {
@@ -37,6 +37,7 @@ export function isPopupWindow(win: BaseWindow): boolean {
 export function wirePage(
   wc: WebContents, dir: string, tabId: number | null, menuWindow: () => BaseWindow | null, host: PageHost, page: PageSite,
 ): void {
+  presentAsChromeNatively(wc);
   wirePasswords(wc, dir, menuWindow, page.offset, page.isPopup);
   wc.setWindowOpenHandler((details) => {
     const target = windowOpenTarget(details);

@@ -5,7 +5,7 @@ import {
 } from 'electron';
 import { appLinkKey, appLinkPolicy, appLinkScheme } from '../core/appLinks.ts';
 import type { AppState, Decision } from '../core/appState.ts';
-import { acceptLanguages, parseAcceptCh, platformVersion, withClientHints, type HintValues } from '../core/clientHints.ts';
+import { acceptLanguages, parseAcceptCh, platformVersion, uaMetadata, withClientHints, type HintValues } from '../core/clientHints.ts';
 import { chromeMajor, userAgent } from '../core/identity.ts';
 import {
   describeRequest, permissionKeys, permissionSheet, policyFor, PromptQueue, siteOrigin, storeAnswer, verdictFor,
@@ -134,6 +134,26 @@ function pageUrlOf(wc: WebContents | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Gives page `wc` (a tab's or a popup's) Chrome's `navigator.userAgentData` natively: the DevTools protocol's
+ * `Emulation.setUserAgentOverride` through the page's own debugger, so its main frame, every iframe (a script-made
+ * `about:blank` one too) and its dedicated workers all report the same brands, with no page script to spot. A page
+ * script could reach only frames our preload runs in, and anti-bot checks (Shopee's) compare frames and workers.
+ * Only the Emulation domain is used: nothing a page can see. Must run before the page's first load.
+ */
+export function presentAsChromeNatively(wc: WebContents): void {
+  const v = hintValues();
+  const fail = (e: unknown) => context?.log(`could not set Chrome's user-agent metadata: ${e instanceof Error ? e.message : String(e)}`);
+  try {
+    if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+  } catch (e) {
+    fail(e);
+    return;
+  }
+  wc.debugger.on('detach', (_e, reason) => context?.log(`page debugger detached (${reason}): Chrome's user-agent metadata is gone`));
+  wc.debugger.sendCommand('Emulation.setUserAgentOverride', { userAgent: userAgent(v.major), userAgentMetadata: uaMetadata(v) }).catch(fail);
 }
 
 /** The values client hints carry, from this Electron's Chromium and this Mac. */

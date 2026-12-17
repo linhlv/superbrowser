@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptLanguages, HIGH_ENTROPY, isSecureUrl, parseAcceptCh, platformVersion, withClientHints, type HintValues } from './clientHints.ts';
+import { acceptLanguages, HIGH_ENTROPY, isSecureUrl, parseAcceptCh, platformVersion, uaMetadata, withClientHints, type HintValues } from './clientHints.ts';
 
 const V: HintValues = { major: '156', fullVersion: '156.0.8078.100', platformVersion: '27.3.0', arch: 'arm', bitness: '64' };
 const NAV = { 'User-Agent': 'UA', Accept: 'text/html' };
@@ -68,4 +68,28 @@ test('acceptLanguages adds each base language after its regional one, as Chrome 
   assert.equal(acceptLanguages(['vi-VN', 'en-US']), 'vi-VN,vi,en-US,en');
   assert.equal(acceptLanguages(['en-GB', 'en-US', 'en']), 'en-GB,en,en-US');
   assert.equal(acceptLanguages([]), 'en-US,en');
+});
+
+test('pages get the same Chrome identity natively: the user-agent metadata matches the hints', () => {
+  assert.deepEqual(uaMetadata(V), {
+    brands: [{ brand: 'Not:A-Brand', version: '8' }, { brand: 'Chromium', version: '156' }, { brand: 'Google Chrome', version: '156' }],
+    fullVersionList: [
+      { brand: 'Not:A-Brand', version: '8.0.0.0' }, { brand: 'Chromium', version: '156.0.8078.100' },
+      { brand: 'Google Chrome', version: '156.0.8078.100' },
+    ],
+    fullVersion: '156.0.8078.100',
+    platform: 'macOS',
+    platformVersion: '27.3.0',
+    architecture: 'arm',
+    model: '',
+    mobile: false,
+    bitness: '64',
+    wow64: false,
+    formFactors: ['Desktop'],
+  });
+  // Chrome 159 puts its own brand first (its slot order comes from the major version).
+  const v159 = uaMetadata({ ...V, major: '159', fullVersion: '159.0.8154.59' });
+  assert.deepEqual(v159.brands.map((b) => b.brand), ['Google Chrome', 'Not/A)Brand', 'Chromium']);
+  const all = withClientHints(NAV, 'https://x.example/', V, new Set(HIGH_ENTROPY));
+  assert.equal(all['sec-ch-ua-full-version-list'], uaMetadata(V).fullVersionList.map((b) => `"${b.brand}";v="${b.version}"`).join(', '));
 });

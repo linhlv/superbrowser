@@ -1,5 +1,3 @@
-import type { Brand } from './identity.ts';
-
 /**
  * A user-origin style sheet the frame preload adds to every page (`webFrame.insertCSS`, `cssOrigin: 'user'`, which
  * beats the page's own `!important`). Chrome ignores `app-region` in a tab, but Electron turns a page's
@@ -10,21 +8,21 @@ import type { Brand } from './identity.ts';
 export const PAGE_USER_CSS = '*, ::before, ::after { -webkit-app-region: initial !important; app-region: initial !important; }';
 
 /**
- * What `presentAsChrome` needs; the frame preload computes it. `brands` empty: leave `userAgentData` alone.
+ * What `presentAsChrome` needs; the frame preload computes it.
  * `languages`: the Accept-Language list (`acceptLanguages`), which `navigator.languages` must match.
  */
-export type PageIdentity = { brands: Brand[]; chromeBrand: string; fullVersion: string; passkeyMessage: string; languages: string[] };
+export type PageIdentity = { passkeyMessage: string; languages: string[] };
 
 /**
+ * (`navigator.userAgentData` is not here: main sets it natively per page, `presentAsChromeNatively`, so frames and
+ * workers this function never reaches agree with it.)
+ *
  * Runs in every page's own world before its scripts (the frame preload passes it to `executeInMainWorld`, which
  * serializes it): it may use only its argument and the page's globals, never this module's scope. One function, so
  * one private registry can make every function it replaces read as Chrome's native code.
  *
  * - Passkey requests (`publicKey`) fail at once with NotAllowedError: Electron has no passkey UI, so they would hang
  *   (Google's sign-in waits on its passkey step). Other credential calls are untouched.
- * - `navigator.userAgentData` names Google Chrome like the Sec-CH-UA headers: `brands`, `toJSON` and
- *   `getHighEntropyValues` (`brands`, `fullVersionList` with `chromeBrand` at `fullVersion`). Originals run first,
- *   so a wrong receiver still throws.
  * - `window.chrome` gets Chrome's `app`, `csi` and `loadTimes` (Electron leaves it empty).
  * - `navigator.languages` is the Accept-Language list (Electron's keeps only the system languages).
  * - A tab's `outerWidth`/`outerHeight` read like a Chrome window's, not 0 (a tab's view has no window of its own).
@@ -69,62 +67,6 @@ export function presentAsChrome(o: PageIdentity): void {
         },
       }[name]!;
       replace(Credentials.prototype, name, disguise(wrapped, name, original.length));
-    }
-  }
-
-  // userAgentData names Google Chrome.
-  type UaData = { getHighEntropyValues: Fn; toJSON: Fn };
-  const UaCtor = g['NavigatorUAData'] as { prototype: UaData } | undefined; // insecure pages have none
-  if (UaCtor !== undefined && o.brands.length > 0) {
-    const proto = UaCtor.prototype;
-    const names = o.brands.map((b) => b.brand);
-    const copy = (list: Brand[]) => list.map((b) => ({ brand: b.brand, version: b.version }));
-    const frozen = Object.freeze(copy(o.brands));
-    const rank = (b: Brand) => {
-      const i = names.indexOf(b.brand);
-      return i === -1 ? names.length : i;
-    };
-    const withFullVersion = (list: Brand[]) => {
-      const out = copy(list);
-      if (!out.some((b) => b.brand === o.chromeBrand)) out.push({ brand: o.chromeBrand, version: o.fullVersion });
-      return out.sort((a, b) => rank(a) - rank(b));
-    };
-
-    const brandsGetter = Object.getOwnPropertyDescriptor(proto, 'brands')?.get;
-    if (typeof brandsGetter === 'function') {
-      const get = Object.getOwnPropertyDescriptor({
-        get brands() {
-          Reflect.apply(brandsGetter, this, []);
-          return frozen;
-        },
-      }, 'brands')!.get as Fn;
-      Object.defineProperty(proto, 'brands', { ...Object.getOwnPropertyDescriptor(proto, 'brands'), get: disguise(get, 'get brands', 0) });
-    }
-
-    const getHighEntropyValues = proto.getHighEntropyValues;
-    if (typeof getHighEntropyValues === 'function') {
-      const wrapped = {
-        getHighEntropyValues(this: unknown, _hints: string[]) {
-          return (Reflect.apply(getHighEntropyValues, this, arguments) as Promise<Record<string, unknown>>).then((values) => {
-            if (Array.isArray(values['brands'])) values['brands'] = copy(o.brands);
-            if (Array.isArray(values['fullVersionList'])) values['fullVersionList'] = withFullVersion(values['fullVersionList'] as Brand[]);
-            return values;
-          });
-        },
-      }.getHighEntropyValues as Fn;
-      replace(proto, 'getHighEntropyValues', disguise(wrapped, 'getHighEntropyValues', getHighEntropyValues.length));
-    }
-
-    const toJSON = proto.toJSON;
-    if (typeof toJSON === 'function') {
-      const wrapped = {
-        toJSON(this: unknown) {
-          const values = Reflect.apply(toJSON, this, arguments) as Record<string, unknown>;
-          if (Array.isArray(values['brands'])) values['brands'] = copy(o.brands);
-          return values;
-        },
-      }.toJSON as Fn;
-      replace(proto, 'toJSON', disguise(wrapped, 'toJSON', toJSON.length));
     }
   }
 

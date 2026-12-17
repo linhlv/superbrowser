@@ -1,4 +1,4 @@
-import { chromeBrands, formatBrands, rewriteClientHints } from './identity.ts';
+import { chromeBrands, formatBrands, rewriteClientHints, type Brand } from './identity.ts';
 
 /**
  * Client hints like Chrome's. Electron sends `Sec-CH-UA` and friends only with a page's own requests, not when a
@@ -48,6 +48,32 @@ export function acceptLanguages(tags: readonly string[]): string {
     add(tag.split('-')[0] ?? '');
   }
   return out.join(',');
+}
+
+/** What `navigator.userAgentData` reports, in the shape of the DevTools protocol's `Emulation.UserAgentMetadata`. */
+export type UaMetadata = {
+  brands: Brand[]; fullVersionList: Brand[]; fullVersion: string; platform: string; platformVersion: string;
+  architecture: string; model: string; mobile: boolean; bitness: string; wow64: boolean; formFactors: string[];
+};
+
+/**
+ * Chrome's user-agent metadata, the same values the hint headers carry. Set natively on each page
+ * (`Emulation.setUserAgentOverride`), so every frame and worker reports it, not only frames a page script reaches.
+ */
+export function uaMetadata(v: HintValues): UaMetadata {
+  return {
+    brands: chromeBrands(v.major, v.major),
+    fullVersionList: chromeBrands(v.major, v.fullVersion),
+    fullVersion: v.fullVersion,
+    platform: 'macOS',
+    platformVersion: v.platformVersion,
+    architecture: v.arch,
+    model: '',
+    mobile: false,
+    bitness: v.bitness,
+    wow64: false,
+    formFactors: ['Desktop'],
+  };
 }
 
 const has = (headers: Record<string, string>, name: string) => Object.keys(headers).some((k) => k.toLowerCase() === name);
